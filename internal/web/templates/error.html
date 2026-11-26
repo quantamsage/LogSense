@@ -1,0 +1,8 @@
+{{define "content"}}
+<section class="card empty-state">
+  <p class="error-code">{{.Data.Status}}</p>
+  <h1>{{.Title}}</h1>
+  <p class="muted">{{.Data.Message}}</p>
+  <a class="btn btn-primary" href="/">Back to {{if .User}}dashboard{{else}}LogSense{{end}}</a>
+</section>
+{{end}}

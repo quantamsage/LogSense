@@ -1,0 +1,19 @@
+{{define "content"}}
+<section class="card auth-card">
+  <h1>Log in</h1>
+  <p class="muted">Investigate your application logs.</p>
+  {{range .Data.Errors}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="next" value="{{.Data.Next}}">
+    <label>Email
+      <input type="email" name="email" value="{{.Data.Email}}" required autofocus autocomplete="email" maxlength="254">
+    </label>
+    <label>Password
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button type="submit" class="btn btn-primary">Log in</button>
+  </form>
+  <p class="muted small">No account? <a href="/register">Create one</a>.</p>
+</section>
+{{end}}

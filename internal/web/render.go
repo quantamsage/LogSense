@@ -1,0 +1,117 @@
+package web
+
+import (
+	"bytes"
+	"embed"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"time"
+
+	"logsense/internal/auth"
+)
+
+//go:embed templates/*.html
+var templateFiles embed.FS
+
+//go:embed static
+var staticFiles embed.FS
+
+// pageSet holds one parsed template per page, each combined with the layout.
+type pageSet struct {
+	pages map[string]*template.Template
+}
+
+var templateFuncs = template.FuncMap{
+	"formatTime": func(t time.Time) string {
+		if t.IsZero() {
+			return "—"
+		}
+		return t.UTC().Format("2 Jan 2006, 15:04 UTC")
+	},
+}
+
+func loadPages() (*pageSet, error) {
+	names, err := fs.Glob(templateFiles, "templates/*.html")
+	if err != nil {
+		return nil, err
+	}
+	set := &pageSet{pages: map[string]*template.Template{}}
+	for _, path := range names {
+		name := path[len("templates/"):]
+		if name == "layout.html" {
+			continue
+		}
+		t, err := template.New(name).Funcs(templateFuncs).ParseFS(templateFiles, "templates/layout.html", path)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", name, err)
+		}
+		set.pages[name] = t
+	}
+	return set, nil
+}
+
+// pageData is the data every template receives.
+type pageData struct {
+	Title     string
+	User      *auth.User
+	CSRFToken string
+	Nav       string
+	Data      any
+}
+
+// render executes a page into a buffer first, so a template error produces a
+// clean 500 instead of a half-written page.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page, title string, data any) {
+	t, ok := s.pages.pages[page]
+	if !ok {
+		s.logger.Error("unknown template", "page", page)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	pd := pageData{
+		Title:     title,
+		User:      userFrom(r.Context()),
+		CSRFToken: csrfTokenFrom(r.Context()),
+		Nav:       page,
+		Data:      data,
+	}
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, "layout", pd); err != nil {
+		s.logger.Error("render template", "page", page, "err", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	buf.WriteTo(w) //nolint:errcheck
+}
+
+var errorMessages = map[int]string{
+	http.StatusBadRequest:          "The request could not be understood.",
+	http.StatusForbidden:           "This request was rejected. Reload the page and try again.",
+	http.StatusNotFound:            "The page you were looking for does not exist.",
+	http.StatusMethodNotAllowed:    "This action is not allowed here.",
+	http.StatusInternalServerError: "Something went wrong on our side.",
+}
+
+func (s *Server) renderError(w http.ResponseWriter, r *http.Request, status int) {
+	msg, ok := errorMessages[status]
+	if !ok {
+		msg = http.StatusText(status)
+	}
+	s.render(w, r, status, "error.html", http.StatusText(status), map[string]any{"Status": status, "Message": msg})
+}
+
+func staticHandler() http.Handler {
+	sub, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		panic(err) // embedded directory is always present
+	}
+	fileServer := http.StripPrefix("/static/", http.FileServerFS(sub))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		fileServer.ServeHTTP(w, r)
+	})
+}

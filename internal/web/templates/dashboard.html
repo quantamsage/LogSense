@@ -1,0 +1,21 @@
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted">Overview of your application activity.</p>
+  </div>
+</header>
+
+<section class="card empty-state">
+  <h2>No log data yet</h2>
+  <p class="muted">Activity statistics, error trends and recent critical errors will appear here once logs have been uploaded to your account.</p>
+</section>
+
+<section class="card">
+  <h2>Account</h2>
+  <dl class="details">
+    <dt>Email</dt><dd>{{.User.Email}}</dd>
+    <dt>Member since</dt><dd>{{formatTime .User.CreatedAt}}</dd>
+  </dl>
+</section>
+{{end}}

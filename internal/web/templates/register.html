@@ -1,0 +1,21 @@
+{{define "content"}}
+<section class="card auth-card">
+  <h1>Create an account</h1>
+  <p class="muted">Your logs, investigations and reports are private to your account.</p>
+  {{range .Data.Errors}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  <form method="post" action="/register" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label>Email
+      <input type="email" name="email" value="{{.Data.Email}}" required autofocus autocomplete="email" maxlength="254">
+    </label>
+    <label>Password <span class="hint">at least 8 characters</span>
+      <input type="password" name="password" required minlength="8" autocomplete="new-password">
+    </label>
+    <label>Confirm password
+      <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password">
+    </label>
+    <button type="submit" class="btn btn-primary">Create account</button>
+  </form>
+  <p class="muted small">Already registered? <a href="/login">Log in</a>.</p>
+</section>
+{{end}}
