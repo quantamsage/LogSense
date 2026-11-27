@@ -1,0 +1,2 @@
+# Sample logs are test fixtures: keep them byte-for-byte (no line-ending conversion).
+samples/** -text

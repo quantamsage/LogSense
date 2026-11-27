@@ -1,0 +1,12 @@
+<14>Nov 20 09:02:29 db-1 database-service[812]: checkpoint complete: wrote 364 buffers
+<14>Nov 20 09:13:58 db-1 database-service[812]: checkpoint complete: wrote 689 buffers
+<12>Nov 20 09:19:06 db-1 database-service[812]: duration: 12040.118 ms  statement: SELECT ... FROM payments JOIN orders ... /* monthly_revenue_rollup */
+<12>Nov 20 09:21:40 db-1 database-service[812]: remaining connection slots are reserved for non-replication superuser connections
+<11>Nov 20 09:26:01 db-1 database-service[812]: FATAL:  sorry, too many clients already
+<13>Nov 20 09:28:01 db-1 database-service[812]: terminating connection due to administrator command (pid 4412)
+<14>Nov 20 09:32:36 db-1 database-service[812]: checkpoint complete: wrote 59 buffers
+<14>Nov 20 09:35:33 db-1 database-service[812]: checkpoint complete: wrote 152 buffers
+<14>Nov 20 09:36:15 db-1 database-service[812]: checkpoint complete: wrote 65 buffers
+<14>Nov 20 09:38:29 db-1 database-service[812]: checkpoint complete: wrote 189 buffers
+<14>Nov 20 09:58:43 db-1 database-service[812]: checkpoint complete: wrote 127 buffers
+<14>Nov 20 09:59:43 db-1 database-service[812]: checkpoint complete: wrote 106 buffers

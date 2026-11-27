@@ -221,3 +221,29 @@ func hashToken(token string) [32]byte { return sha256.Sum256([]byte(token)) }
 func isUniqueViolation(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
+
+// ErrUserNotFound is returned by FindByEmail for unknown accounts.
+var ErrUserNotFound = errors.New("user not found")
+
+// FindByEmail returns the account with the given email (used by admin tools
+// such as the sample loader; not exposed over HTTP).
+func (s *Service) FindByEmail(ctx context.Context, rawEmail string) (User, error) {
+	email, err := NormalizeEmail(rawEmail)
+	if err != nil {
+		return User{}, err
+	}
+	var (
+		u         User
+		createdAt string
+	)
+	err = s.db.QueryRowContext(ctx, `SELECT id, email, created_at FROM users WHERE email = ?`, email).
+		Scan(&u.ID, &u.Email, &createdAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrUserNotFound
+	}
+	if err != nil {
+		return User{}, err
+	}
+	u.CreatedAt, _ = database.ParseTime(createdAt)
+	return u, nil
+}

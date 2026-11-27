@@ -1,0 +1,227 @@
+=== api-gateway 4.12.0 starting, config=prod ===
+2026-11-20T09:00:27.416Z INFO [api-gateway/http] POST /api/payments 200 178ms request_id=req-1002 upstream=payment-service
+2026-11-20T09:00:38.296Z INFO [api-gateway/http] POST /api/payments 200 174ms request_id=req-1003 upstream=payment-service
+2026-11-20T09:01:03.450Z INFO [api-gateway/http] POST /api/login 200 56ms request_id=req-1005
+2026-11-20T09:01:17.797Z INFO [api-gateway/http] GET /api/orders 200 34ms request_id=req-1006
+2026-11-20T09:01:42.255Z INFO [api-gateway/http] GET /api/orders 200 13ms request_id=req-1008
+2026-11-20T09:02:10.770Z INFO [api-gateway/http] GET /api/orders 200 34ms request_id=req-1010
+2026-11-20T09:02:29.179Z INFO [api-gateway/http] POST /api/login 200 49ms request_id=req-1011
+2026-11-20T09:02:48.141Z INFO [api-gateway/http] POST /api/login 200 57ms request_id=req-1012
+2026-11-20T09:02:57.269Z INFO [api-gateway/http] GET /api/orders 200 28ms request_id=req-1013
+2026-11-20T09:03:11.432Z INFO [api-gateway/http] POST /api/login 200 51ms request_id=req-1014
+2026-11-20T09:03:24.143Z INFO [api-gateway/http] POST /api/login 200 20ms request_id=req-1015
+2026-11-20T09:03:33.045Z INFO [api-gateway/http] GET /api/orders 200 34ms request_id=req-1016
+2026-11-20T09:03:50.393Z INFO [api-gateway/http] POST /api/login 200 55ms request_id=req-1017
+2026-11-20T09:04:00.344Z INFO [api-gateway/http] POST /api/login 200 20ms request_id=req-1018
+2026-11-20T09:04:16.327Z INFO [api-gateway/http] GET /api/orders 200 44ms request_id=req-1019
+2026-11-20T09:04:31.002Z INFO [api-gateway/http] GET /api/orders 200 44ms request_id=req-1020
+2026-11-20T09:05:02.488Z INFO [api-gateway/http] POST /api/login 200 26ms request_id=req-1022
+2026-11-20T09:05:15.862Z INFO [api-gateway/http] GET /api/orders 200 25ms request_id=req-1023
+2026-11-20T09:05:26.687Z INFO [api-gateway/http] POST /api/login 200 41ms request_id=req-1024
+2026-11-20T09:05:49.508Z INFO [api-gateway/http] GET /api/orders 200 37ms request_id=req-1026
+2026-11-20T09:06:10.197Z INFO [api-gateway/http] GET /api/orders 200 21ms request_id=req-1027
+2026-11-20T09:06:48.109Z INFO [api-gateway/http] POST /api/login 200 52ms request_id=req-1029
+2026-11-20T09:06:59.592Z INFO [api-gateway/http] GET /api/orders 200 21ms request_id=req-1030
+2026-11-20T09:07:13.618Z INFO [api-gateway/http] GET /api/orders 200 21ms request_id=req-1031
+2026-11-20T09:07:25.040Z INFO [api-gateway/http] GET /api/orders 200 17ms request_id=req-1032
+2026-11-20T09:07:45.365Z INFO [api-gateway/http] GET /api/orders 200 17ms request_id=req-1033
+2026-11-20T09:08:02.556Z INFO [api-gateway/http] POST /api/payments 200 94ms request_id=req-1034 upstream=payment-service
+2026-11-20T09:08:15.112Z INFO [api-gateway/http] GET /api/orders 200 18ms request_id=req-1035
+2026-11-20T09:08:32.702Z INFO [api-gateway/http] GET /api/orders 200 34ms request_id=req-1036
+2026-11-20T09:08:55.872Z INFO [api-gateway/http] POST /api/payments 200 165ms request_id=req-1038 upstream=payment-service
+2026-11-20T09:09:22.727Z INFO [api-gateway/http] POST /api/payments 200 118ms request_id=req-1040 upstream=payment-service
+2026-11-20T09:09:38.639Z INFO [api-gateway/http] POST /api/login 200 58ms request_id=req-1041
+2026-11-20T09:09:51.577Z INFO [api-gateway/http] POST /api/login 200 32ms request_id=req-1042
+2026-11-20T09:10:36.270Z INFO [api-gateway/http] GET /api/orders 200 26ms request_id=req-1045
+2026-11-20T09:10:45.741Z INFO [api-gateway/http] POST /api/payments 200 154ms request_id=req-1046 upstream=payment-service
+2026-11-20T09:11:05.636Z INFO [api-gateway/http] GET /api/orders 200 31ms request_id=req-1047
+2026-11-20T09:11:20.591Z INFO [api-gateway/http] POST /api/login 200 39ms request_id=req-1048
+2026-11-20T09:11:42.334Z INFO [api-gateway/http] GET /api/orders 200 18ms request_id=req-1050
+2026-11-20T09:12:07.958Z INFO [api-gateway/http] POST /api/payments 200 142ms request_id=req-1052 upstream=payment-service
+2026-11-20T09:12:27.582Z INFO [api-gateway/http] GET /api/orders 200 12ms request_id=req-1053
+2026-11-20T09:12:43.458Z INFO [api-gateway/http] GET /api/orders 200 41ms request_id=req-1054
+2026-11-20T09:12:57.131Z INFO [api-gateway/http] GET /api/orders 200 40ms request_id=req-1055
+2026-11-20T09:13:23.997Z INFO [api-gateway/http] GET /api/orders 200 47ms request_id=req-1057
+2026-11-20T09:13:38.337Z INFO [api-gateway/http] GET /api/orders 200 34ms request_id=req-1058
+2026-11-20T09:13:58.687Z INFO [api-gateway/http] POST /api/login 200 37ms request_id=req-1059
+2026-11-20T09:14:13.526Z INFO [api-gateway/http] GET /api/orders 200 36ms request_id=req-1060
+2026-11-20T09:14:32.796Z INFO [api-gateway/http] GET /api/orders 200 35ms request_id=req-1061
+2026-11-20T09:14:46.320Z INFO [api-gateway/http] POST /api/payments 200 110ms request_id=req-1062 upstream=payment-service
+2026-11-20T09:15:05.020Z INFO [api-gateway/http] GET /api/orders 200 18ms request_id=req-1063
+2026-11-20T09:15:37.621Z INFO [api-gateway/http] POST /api/payments 200 140ms request_id=req-1065 upstream=payment-service
+2026-11-20T09:15:47.152Z INFO [api-gateway/http] POST /api/login 200 48ms request_id=req-1066
+2026-11-20T09:15:57.455Z INFO [api-gateway/http] GET /api/orders 200 34ms request_id=req-1067
+2026-11-20T09:16:11.656Z INFO [api-gateway/http] POST /api/login 200 35ms request_id=req-1068
+2026-11-20T09:16:45.935Z INFO [api-gateway/http] POST /api/login 200 26ms request_id=req-1070
+2026-11-20T09:16:57.787Z INFO [api-gateway/http] GET /api/orders 200 31ms request_id=req-1071
+2026-11-20T09:17:06.546Z INFO [api-gateway/http] POST /api/login 200 59ms request_id=req-1072
+2026-11-20T09:17:25.830Z INFO [api-gateway/http] POST /api/login 200 49ms request_id=req-1073
+2026-11-20T09:17:41.691Z INFO [api-gateway/http] POST /api/payments 200 136ms request_id=req-1074 upstream=payment-service
+2026-11-20T09:17:52.723Z INFO [api-gateway/http] POST /api/payments 200 126ms request_id=req-1075 upstream=payment-service
+2026-11-20T09:18:35.739Z INFO [api-gateway/http] POST /api/login 200 52ms request_id=req-1078
+2026-11-20T09:18:45.592Z INFO [api-gateway/http] GET /api/orders 200 43ms request_id=req-1079
+2026-11-20T09:18:55.098Z INFO [api-gateway/http] GET /api/orders 200 13ms request_id=req-1080
+2026-11-20T09:19:27.352Z INFO [api-gateway/http] GET /api/orders 200 39ms request_id=req-1082
+2026-11-20T09:19:55.610Z INFO [api-gateway/http] POST /api/payments 200 164ms request_id=req-1084 upstream=payment-service
+2026-11-20T09:20:05.865Z INFO [api-gateway/http] GET /api/orders 200 19ms request_id=req-1085
+2026-11-20T09:20:29.232Z INFO [api-gateway/http] POST /api/login 200 33ms request_id=req-1087
+2026-11-20T09:20:42.987Z INFO [api-gateway/http] GET /api/orders 200 30ms request_id=req-1088
+2026-11-20T09:21:03.430Z INFO [api-gateway/http] GET /api/orders 200 46ms request_id=req-1089
+2026-11-20T09:21:11.701Z INFO [api-gateway/http] POST /api/login 200 31ms request_id=req-1090
+2026-11-20T09:21:22.340Z INFO [api-gateway/http] POST /api/payments 200 75ms request_id=req-1091 upstream=payment-service
+2026-11-20T09:21:33.293Z INFO [api-gateway/http] POST /api/login 200 52ms request_id=req-1092
+2026-11-20T09:21:53.668Z INFO [api-gateway/http] POST /api/payments 200 63ms request_id=req-1093 upstream=payment-service
+2026-11-20T09:22:07.062Z INFO [api-gateway/http] GET /api/orders 200 24ms request_id=req-1094
+2026-11-20T09:22:10.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1253 upstream=payment-service
+2026-11-20T09:22:10.045Z ERROR [api-gateway/proxy] upstream payment-service returned 500 for POST /api/payments
+java.util.concurrent.TimeoutException: upstream did not respond within 5000ms
+	at gateway.proxy.Upstream.await(Upstream.java:118)
+	at gateway.proxy.Router.forward(Router.java:64)
+2026-11-20T09:22:17.043Z INFO [api-gateway/http] GET /api/orders 200 48ms request_id=req-1095
+2026-11-20T09:22:28.814Z INFO [api-gateway/http] GET /api/orders 200 38ms request_id=req-1096
+2026-11-20T09:22:33.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1254 upstream=payment-service
+2026-11-20T09:22:50.183Z INFO [api-gateway/http] GET /api/orders 200 13ms request_id=req-1098
+2026-11-20T09:22:56.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1255 upstream=payment-service
+2026-11-20T09:23:04.180Z INFO [api-gateway/http] GET /api/orders 200 18ms request_id=req-1099
+2026-11-20T09:23:19.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1256 upstream=payment-service
+2026-11-20T09:23:23.714Z INFO [api-gateway/http] POST /api/login 200 27ms request_id=req-1100
+2026-11-20T09:23:42.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1257 upstream=payment-service
+2026-11-20T09:23:43.580Z INFO [api-gateway/http] GET /api/orders 200 34ms request_id=req-1101
+2026-11-20T09:24:05.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1258 upstream=payment-service
+2026-11-20T09:24:06.844Z INFO [api-gateway/http] GET /api/orders 200 36ms request_id=req-1103
+2026-11-20T09:24:15.904Z INFO [api-gateway/http] GET /api/orders 200 11ms request_id=req-1104
+2026-11-20T09:24:25.408Z INFO [api-gateway/http] GET /api/orders 200 42ms request_id=req-1105
+2026-11-20T09:24:28.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1259 upstream=payment-service
+2026-11-20T09:24:43.128Z INFO [api-gateway/http] GET /api/orders 200 39ms request_id=req-1106
+2026-11-20T09:24:51.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1260 upstream=payment-service
+2026-11-20T09:25:14.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1261 upstream=payment-service
+2026-11-20T09:25:37.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1262 upstream=payment-service
+2026-11-20T09:26:00.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1263 upstream=payment-service
+2026-11-20T09:26:00.664Z INFO [api-gateway/http] GET /api/orders 200 38ms request_id=req-1110
+2026-11-20T09:26:09.967Z INFO [api-gateway/http] GET /api/orders 200 29ms request_id=req-1111
+2026-11-20T09:26:23.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1264 upstream=payment-service
+2026-11-20T09:26:24.312Z INFO [api-gateway/http] POST /api/login 200 59ms request_id=req-1112
+2026-11-20T09:26:38.196Z INFO [api-gateway/http] GET /api/orders 200 38ms request_id=req-1113
+2026-11-20T09:26:46.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1265 upstream=payment-service
+2026-11-20T09:26:57.142Z INFO [api-gateway/http] POST /api/login 200 40ms request_id=req-1115
+2026-11-20T09:27:09.040Z ERROR [api-gateway/http] POST /api/payments 500 5012ms request_id=req-1266 upstream=payment-service
+2026-11-20T09:27:39.683Z INFO [api-gateway/http] POST /api/login 200 52ms request_id=req-1118
+2026-11-20T09:27:56.132Z INFO [api-gateway/http] POST /api/login 200 41ms request_id=req-1119
+2026-11-20T09:28:27.117Z INFO [api-gateway/http] GET /api/orders 200 12ms request_id=req-1121
+2026-11-20T09:28:44.001Z INFO [api-gateway/http] GET /api/orders 200 26ms request_id=req-1122
+2026-11-20T09:29:01.747Z INFO [api-gateway/http] GET /api/orders 200 36ms request_id=req-1123
+2026-11-20T09:29:37.021Z INFO [api-gateway/http] POST /api/login 200 56ms request_id=req-1125
+2026-11-20T09:29:53.154Z INFO [api-gateway/http] GET /api/orders 200 12ms request_id=req-1126
+2026-11-20T09:30:07.921Z INFO [api-gateway/http] GET /api/orders 200 42ms request_id=req-1127
+2026-11-20T09:31:02.028Z INFO [api-gateway/http] GET /api/orders 200 47ms request_id=req-1130
+2026-11-20T09:31:18.351Z INFO [api-gateway/http] POST /api/login 200 47ms request_id=req-1131
+2026-11-20T09:31:32.418Z INFO [api-gateway/http] GET /api/orders 200 42ms request_id=req-1132
+2026-11-20T09:31:40.955Z INFO [api-gateway/http] POST /api/payments 200 124ms request_id=req-1133 upstream=payment-service
+2026-11-20T09:31:53.497Z INFO [api-gateway/http] GET /api/orders 200 23ms request_id=req-1134
+2026-11-20T09:32:09.813Z INFO [api-gateway/http] POST /api/payments 200 116ms request_id=req-1135 upstream=payment-service
+2026-11-20T09:32:36.026Z INFO [api-gateway/http] GET /api/orders 200 13ms request_id=req-1137
+2026-11-20T09:32:55.469Z INFO [api-gateway/http] POST /api/payments 200 98ms request_id=req-1139 upstream=payment-service
+2026-11-20T09:33:09.977Z INFO [api-gateway/http] GET /api/orders 200 35ms request_id=req-1140
+2026-11-20T09:33:19.314Z INFO [api-gateway/http] POST /api/payments 200 161ms request_id=req-1141 upstream=payment-service
+2026-11-20T09:33:40.243Z INFO [api-gateway/http] POST /api/login 200 60ms request_id=req-1142
+2026-11-20T09:33:55.929Z INFO [api-gateway/http] GET /api/orders 200 44ms request_id=req-1143
+2026-11-20T09:34:06.559Z INFO [api-gateway/http] POST /api/login 200 54ms request_id=req-1144
+2026-11-20T09:34:58.206Z INFO [api-gateway/http] POST /api/login 200 58ms request_id=req-1147
+2026-11-20T09:35:00.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1267 client=203.0.113.50
+2026-11-20T09:35:17.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1268 client=203.0.113.50
+2026-11-20T09:35:33.629Z INFO [api-gateway/http] GET /api/orders 200 15ms request_id=req-1149
+2026-11-20T09:35:34.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1269 client=203.0.113.50
+2026-11-20T09:35:43.094Z INFO [api-gateway/http] POST /api/payments 200 67ms request_id=req-1150 upstream=payment-service
+2026-11-20T09:35:51.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1270 client=203.0.113.50
+2026-11-20T09:36:02.249Z INFO [api-gateway/http] GET /api/orders 200 28ms request_id=req-1151
+2026-11-20T09:36:08.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1271 client=203.0.113.50
+2026-11-20T09:36:15.951Z INFO [api-gateway/http] GET /api/orders 200 14ms request_id=req-1152
+2026-11-20T09:36:25.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1272 client=203.0.113.50
+2026-11-20T09:36:37.264Z INFO [api-gateway/http] GET /api/orders 200 30ms request_id=req-1154
+2026-11-20T09:36:42.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1273 client=203.0.113.50
+2026-11-20T09:36:53.683Z INFO [api-gateway/http] GET /api/orders 200 11ms request_id=req-1155
+2026-11-20T09:36:59.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1274 client=203.0.113.50
+2026-11-20T09:37:14.473Z INFO [api-gateway/http] GET /api/orders 200 20ms request_id=req-1156
+2026-11-20T09:37:16.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1275 client=203.0.113.50
+2026-11-20T09:37:33.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1276 client=203.0.113.50
+2026-11-20T09:37:47.264Z INFO [api-gateway/http] POST /api/payments 200 149ms request_id=req-1158 upstream=payment-service
+2026-11-20T09:37:50.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1277 client=203.0.113.50
+2026-11-20T09:37:56.567Z INFO [api-gateway/http] GET /api/orders 200 38ms request_id=req-1159
+2026-11-20T09:38:07.020Z WARN [api-gateway/http] POST /api/login 401 31ms request_id=req-1278 client=203.0.113.50
+2026-11-20T09:38:14.436Z INFO [api-gateway/http] POST /api/payments 200 125ms request_id=req-1160 upstream=payment-service
+2026-11-20T09:38:29.070Z INFO [api-gateway/http] GET /api/orders 200 18ms request_id=req-1161
+2026-11-20T09:38:46.933Z INFO [api-gateway/http] GET /api/orders 200 30ms request_id=req-1162
+2026-11-20T09:38:55.243Z INFO [api-gateway/http] GET /api/orders 200 37ms request_id=req-1163
+2026-11-20T09:39:04.534Z INFO [api-gateway/http] GET /api/orders 200 10ms request_id=req-1164
+2026-11-20T09:39:41.331Z INFO [api-gateway/http] GET /api/orders 200 40ms request_id=req-1166
+2026-11-20T09:40:02.783Z INFO [api-gateway/http] GET /api/orders 200 21ms request_id=req-1168
+2026-11-20T09:40:41.552Z INFO [api-gateway/http] GET /api/orders 200 18ms request_id=req-1170
+2026-11-20T09:40:59.266Z INFO [api-gateway/http] POST /api/payments 200 88ms request_id=req-1171 upstream=payment-service
+2026-11-20T09:41:16.050Z INFO [api-gateway/http] POST /api/login 200 32ms request_id=req-1172
+2026-11-20T09:41:40.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1279 reason=invalid_token
+2026-11-20T09:41:49.347Z INFO [api-gateway/http] POST /api/login 200 29ms request_id=req-1174
+2026-11-20T09:41:55.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1280 reason=invalid_token
+2026-11-20T09:42:10.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1281 reason=invalid_token
+2026-11-20T09:42:25.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1282 reason=invalid_token
+2026-11-20T09:42:33.106Z INFO [api-gateway/http] POST /api/login 200 21ms request_id=req-1177
+2026-11-20T09:42:40.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1283 reason=invalid_token
+2026-11-20T09:42:55.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1284 reason=invalid_token
+2026-11-20T09:43:10.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1285 reason=invalid_token
+2026-11-20T09:43:16.362Z INFO [api-gateway/http] POST /api/login 200 22ms request_id=req-1181
+2026-11-20T09:43:25.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1286 reason=invalid_token
+2026-11-20T09:43:40.015Z WARN [api-gateway/auth] GET /api/orders 401 8ms request_id=req-1287 reason=invalid_token
+2026-11-20T09:43:45.647Z INFO [api-gateway/http] POST /api/payments 200 144ms request_id=req-1183 upstream=payment-service
+2026-11-20T09:44:03.022Z INFO [api-gateway/http] GET /api/orders 200 17ms request_id=req-1184
+2026-11-20T09:44:21.958Z INFO [api-gateway/http] POST /api/payments 200 153ms request_id=req-1186 upstream=payment-service
+2026-11-20T09:44:39.071Z INFO [api-gateway/http] POST /api/payments 200 90ms request_id=req-1187 upstream=payment-service
+2026-11-20T09:44:49.649Z INFO [api-gateway/http] GET /api/orders 200 49ms request_id=req-1188
+2026-11-20T09:45:01.902Z INFO [api-gateway/http] GET /api/orders 200 44ms request_id=req-1189
+2026-11-20T09:45:12.720Z INFO [api-gateway/http] GET /api/orders 200 33ms request_id=req-1190
+2026-11-20T09:46:12.585Z INFO [api-gateway/http] POST /api/login 200 45ms request_id=req-1194
+2026-11-20T09:46:32.786Z INFO [api-gateway/http] POST /api/login 200 40ms request_id=req-1195
+2026-11-20T09:46:53.239Z INFO [api-gateway/http] GET /api/orders 200 11ms request_id=req-1196
+2026-11-20T09:47:03.465Z INFO [api-gateway/http] GET /api/orders 200 17ms request_id=req-1197
+2026-11-20T09:47:14.708Z INFO [api-gateway/http] POST /api/payments 200 177ms request_id=req-1198 upstream=payment-service
+2026-11-20T09:47:37.824Z INFO [api-gateway/http] GET /api/orders 200 44ms request_id=req-1200
+2026-11-20T09:47:50.058Z INFO [api-gateway/http] POST /api/login 200 59ms request_id=req-1201
+2026-11-20T09:48:04.770Z INFO [api-gateway/http] GET /api/orders 200 49ms request_id=req-1202
+2026-11-20T09:48:20.698Z INFO [api-gateway/http] GET /api/orders 200 20ms request_id=req-1203
+2026-11-20T09:48:41.763Z INFO [api-gateway/http] POST /api/payments 200 130ms request_id=req-1204 upstream=payment-service
+2026-11-20T09:48:59.750Z INFO [api-gateway/http] GET /api/orders 200 34ms request_id=req-1205
+2026-11-20T09:49:18.797Z INFO [api-gateway/http] GET /api/orders 200 27ms request_id=req-1206
+2026-11-20T09:49:31.857Z INFO [api-gateway/http] POST /api/payments 200 123ms request_id=req-1207 upstream=payment-service
+2026-11-20T09:49:41.077Z INFO [api-gateway/http] POST /api/payments 200 130ms request_id=req-1208 upstream=payment-service
+2026-11-20T09:50:26.328Z INFO [api-gateway/http] GET /api/orders 200 41ms request_id=req-1211
+2026-11-20T09:50:57.361Z INFO [api-gateway/http] POST /api/login 200 36ms request_id=req-1213
+2026-11-20T09:51:12.406Z INFO [api-gateway/http] POST /api/login 200 54ms request_id=req-1214
+2026-11-20T09:51:27.412Z INFO [api-gateway/http] POST /api/payments 200 60ms request_id=req-1215 upstream=payment-service
+2026-11-20T09:51:44.714Z INFO [api-gateway/http] POST /api/payments 200 121ms request_id=req-1216 upstream=payment-service
+2026-11-20T09:51:55.701Z INFO [api-gateway/http] POST /api/login 200 24ms request_id=req-1217
+2026-11-20T09:52:05.294Z INFO [api-gateway/http] POST /api/payments 200 68ms request_id=req-1218 upstream=payment-service
+2026-11-20T09:52:19.637Z INFO [api-gateway/http] POST /api/payments 200 74ms request_id=req-1219 upstream=payment-service
+2026-11-20T09:52:36.347Z INFO [api-gateway/http] POST /api/payments 200 120ms request_id=req-1220 upstream=payment-service
+2026-11-20T09:52:44.515Z INFO [api-gateway/http] POST /api/login 200 26ms request_id=req-1221
+2026-11-20T09:53:01.344Z INFO [api-gateway/http] GET /api/orders 200 42ms request_id=req-1222
+2026-11-20T09:53:45.729Z INFO [api-gateway/http] POST /api/login 200 34ms request_id=req-1225
+2026-11-20T09:53:58.145Z INFO [api-gateway/http] GET /api/orders 200 15ms request_id=req-1226
+2026-11-20T09:54:16.519Z INFO [api-gateway/http] GET /api/orders 200 26ms request_id=req-1227
+2026-11-20T09:54:36.113Z INFO [api-gateway/http] POST /api/payments 200 154ms request_id=req-1228 upstream=payment-service
+2026-11-20T09:54:45.244Z INFO [api-gateway/http] GET /api/orders 200 16ms request_id=req-1229
+2026-11-20T09:55:05.486Z INFO [api-gateway/http] POST /api/login 200 39ms request_id=req-1231
+2026-11-20T09:55:19.135Z INFO [api-gateway/http] GET /api/orders 200 19ms request_id=req-1232
+2026-11-20T09:55:37.674Z INFO [api-gateway/http] GET /api/orders 200 44ms request_id=req-1233
+2026-11-20T09:56:07.570Z INFO [api-gateway/http] GET /api/orders 200 46ms request_id=req-1235
+2026-11-20T09:56:27.944Z INFO [api-gateway/http] GET /api/orders 200 47ms request_id=req-1236
+2026-11-20T09:57:00.773Z INFO [api-gateway/http] POST /api/login 200 53ms request_id=req-1238
+2026-11-20T09:57:22.300Z INFO [api-gateway/http] POST /api/payments 200 166ms request_id=req-1240 upstream=payment-service
+2026-11-20T09:57:37.481Z INFO [api-gateway/http] POST /api/payments 200 118ms request_id=req-1241 upstream=payment-service
+2026-11-20T09:57:47.410Z INFO [api-gateway/http] POST /api/payments 200 158ms request_id=req-1242 upstream=payment-service
+2026-11-20T09:58:06.496Z INFO [api-gateway/http] GET /api/orders 200 23ms request_id=req-1243
+2026-11-20T09:58:19.626Z INFO [api-gateway/http] GET /api/orders 200 45ms request_id=req-1244
+2026-11-20T09:58:33.603Z INFO [api-gateway/http] GET /api/orders 200 11ms request_id=req-1245
+2026-11-20T09:58:43.806Z INFO [api-gateway/http] GET /api/orders 200 24ms request_id=req-1246
+2026-11-20T09:58:57.699Z INFO [api-gateway/http] GET /api/orders 200 30ms request_id=req-1247
+2026-11-20T09:59:18.036Z INFO [api-gateway/http] POST /api/login 200 23ms request_id=req-1248
+2026-11-20T09:59:26.057Z INFO [api-gateway/http] GET /api/orders 200 36ms request_id=req-1249
+2026-11-20T09:59:59.900Z INFO [api-gateway/http] POST /api/login 200 31ms request_id=req-1251
+2026-11-20T10:00:11.649Z INFO [api-gateway/http] POST /api/login 200 29ms request_id=req-1252
