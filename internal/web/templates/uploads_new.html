@@ -1,0 +1,44 @@
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <h1>Upload logs</h1>
+    <p class="muted">Files are parsed line by line; malformed records are reported, never silently dropped.</p>
+  </div>
+  <a class="btn" href="/uploads">Upload history</a>
+</header>
+
+<section class="card form-card">
+  {{with .Data.Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  <!-- csrf_token must come before the file field: the server checks it before reading the file. -->
+  <form id="upload-form" method="post" action="/uploads" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label>Log file
+      <input type="file" name="file" required accept=".log,.txt,.json,.jsonl,.ndjson">
+      <span class="hint">.log, .txt, .json, .jsonl or .ndjson — up to {{bytes .Data.MaxUploadBytes}}, UTF-8 text.</span>
+    </label>
+    <div>
+      <button type="submit" class="btn btn-primary">Upload</button>
+    </div>
+    <p id="upload-status" class="muted small" role="status" hidden>Processing — large files can take a little while.</p>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Supported formats</h2>
+  <dl class="details">
+    <dt>JSON</dt>
+    <dd>One object per line (NDJSON/JSON Lines) or a top-level array. Common field names are recognized:
+      <code>timestamp</code>/<code>time</code>/<code>ts</code>/<code>@timestamp</code>,
+      <code>level</code>/<code>severity</code>, <code>message</code>/<code>msg</code>,
+      <code>service</code>/<code>app</code>, <code>component</code>/<code>logger</code>/<code>module</code>,
+      <code>source</code>/<code>host</code>. Lines that are not valid JSON objects are reported as failed.</dd>
+    <dt>Plain text</dt>
+    <dd>Application lines such as <code>2026-11-20 09:14:03 ERROR [payment-service] message</code>,
+      syslog (RFC 3164 and 5424), Apache/nginx access logs, logfmt (<code>level=warn msg="…"</code>) and
+      level-prefixed lines. Indented stack-trace lines are attached to the record above them.
+      Lines in no known format are still stored, marked as unstructured.</dd>
+  </dl>
+</section>
+{{end}}
+
+{{define "scripts"}}<script src="/static/js/upload.js"></script>{{end}}

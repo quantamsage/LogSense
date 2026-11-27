@@ -14,6 +14,8 @@ import (
 	"logsense/internal/auth"
 	"logsense/internal/config"
 	"logsense/internal/database"
+	"logsense/internal/ingest"
+	"logsense/internal/logstore"
 	"logsense/internal/web"
 )
 
@@ -52,7 +54,22 @@ func run() error {
 	}
 	go cleanExpiredSessions(ctx, authService, logger)
 
-	server, err := web.New(web.Options{Auth: authService, Logger: logger, CookieSecure: cfg.CookieSecure})
+	logs := logstore.New(db)
+	if n, err := logs.MarkInterrupted(ctx, time.Now()); err != nil {
+		return fmt.Errorf("recover interrupted uploads: %w", err)
+	} else if n > 0 {
+		logger.Warn("marked uploads interrupted by the last shutdown as failed", "count", n)
+	}
+	ingester := ingest.NewIngester(logs, ingest.Options{MaxBytes: cfg.MaxUploadBytes})
+
+	server, err := web.New(web.Options{
+		Auth:           authService,
+		Logs:           logs,
+		Ingester:       ingester,
+		Logger:         logger,
+		CookieSecure:   cfg.CookieSecure,
+		MaxUploadBytes: cfg.MaxUploadBytes,
+	})
 	if err != nil {
 		return err
 	}

@@ -18,13 +18,19 @@ import (
 
 	"logsense/internal/auth"
 	"logsense/internal/database"
+	"logsense/internal/ingest"
+	"logsense/internal/logstore"
 )
 
 const password = "correct-horse-battery"
 
+// testMaxUpload is the upload limit used by the web tests.
+const testMaxUpload = 64 * 1024
+
 type testEnv struct {
 	srv  *httptest.Server
 	auth *auth.Service
+	logs *logstore.Store
 }
 
 func newEnv(t *testing.T) *testEnv {
@@ -39,13 +45,17 @@ func newEnv(t *testing.T) *testEnv {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s, err := New(Options{Auth: authSvc, Logger: logger})
+	logs := logstore.New(db)
+	s, err := New(Options{
+		Auth: authSvc, Logs: logs, Logger: logger, MaxUploadBytes: testMaxUpload,
+		Ingester: ingest.NewIngester(logs, ingest.Options{MaxBytes: testMaxUpload, BatchSize: 50}),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	return &testEnv{srv: srv, auth: authSvc}
+	return &testEnv{srv: srv, auth: authSvc, logs: logs}
 }
 
 // client returns a browser-like client: cookie jar, no automatic redirects.

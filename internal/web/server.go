@@ -12,21 +12,29 @@ import (
 	"time"
 
 	"logsense/internal/auth"
+	"logsense/internal/ingest"
+	"logsense/internal/logstore"
 )
 
 // Server holds the dependencies shared by all handlers.
 type Server struct {
-	auth         *auth.Service
-	logger       *slog.Logger
-	pages        *pageSet
-	cookieSecure bool
+	auth           *auth.Service
+	logs           *logstore.Store
+	ingester       *ingest.Ingester
+	logger         *slog.Logger
+	pages          *pageSet
+	cookieSecure   bool
+	maxUploadBytes int64
 }
 
 // Options configures a Server.
 type Options struct {
-	Auth         *auth.Service
-	Logger       *slog.Logger
-	CookieSecure bool
+	Auth           *auth.Service
+	Logs           *logstore.Store
+	Ingester       *ingest.Ingester
+	Logger         *slog.Logger
+	CookieSecure   bool
+	MaxUploadBytes int64
 }
 
 // New builds a Server and parses all templates up front so template errors
@@ -36,7 +44,15 @@ func New(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{auth: opts.Auth, logger: opts.Logger, pages: pages, cookieSecure: opts.CookieSecure}, nil
+	return &Server{
+		auth:           opts.Auth,
+		logs:           opts.Logs,
+		ingester:       opts.Ingester,
+		logger:         opts.Logger,
+		pages:          pages,
+		cookieSecure:   opts.CookieSecure,
+		maxUploadBytes: opts.MaxUploadBytes,
+	}, nil
 }
 
 // Handler returns the fully wired HTTP handler.
@@ -53,6 +69,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /logout", s.handleLogout)
 
 	mux.Handle("GET /{$}", s.requireUser(http.HandlerFunc(s.handleDashboard)))
+	mux.Handle("GET /uploads", s.requireUser(http.HandlerFunc(s.handleUploadList)))
+	mux.Handle("GET /uploads/new", s.requireUser(http.HandlerFunc(s.handleUploadForm)))
+	mux.Handle("POST /uploads", s.requireUser(http.HandlerFunc(s.handleUpload)))
+	mux.Handle("GET /uploads/{id}", s.requireUser(http.HandlerFunc(s.handleUploadDetail)))
 
 	// Anything unmatched gets the HTML 404 page.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { s.renderError(w, r, http.StatusNotFound) })

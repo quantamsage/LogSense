@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"strings"
 	"time"
 
 	"logsense/internal/auth"
@@ -30,6 +31,56 @@ var templateFuncs = template.FuncMap{
 		}
 		return t.UTC().Format("2 Jan 2006, 15:04 UTC")
 	},
+	"logTime": func(t time.Time) string {
+		if t.IsZero() {
+			return "—"
+		}
+		return t.UTC().Format("2006-01-02 15:04:05.000")
+	},
+	"bytes":    formatBytes,
+	"duration": formatDuration,
+	"number":   formatNumber,
+	"statusLabel": func(s string) string {
+		return strings.ReplaceAll(s, "_", " ")
+	},
+	"add": func(a, b int) int { return a + b },
+	"sub": func(a, b int) int { return a - b },
+}
+
+func formatBytes(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
+}
+
+func formatDuration(d time.Duration) string {
+	switch {
+	case d <= 0:
+		return "—"
+	case d < time.Second:
+		return fmt.Sprintf("%d ms", d.Milliseconds())
+	default:
+		return fmt.Sprintf("%.1f s", d.Seconds())
+	}
+}
+
+// formatNumber adds thousands separators: 1234567 -> 1,234,567.
+func formatNumber(v any) string {
+	s := fmt.Sprint(v)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	if neg {
+		return "-" + s
+	}
+	return s
 }
 
 func loadPages() (*pageSet, error) {
@@ -89,11 +140,12 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 }
 
 var errorMessages = map[int]string{
-	http.StatusBadRequest:          "The request could not be understood.",
-	http.StatusForbidden:           "This request was rejected. Reload the page and try again.",
-	http.StatusNotFound:            "The page you were looking for does not exist.",
-	http.StatusMethodNotAllowed:    "This action is not allowed here.",
-	http.StatusInternalServerError: "Something went wrong on our side.",
+	http.StatusBadRequest:            "The request could not be understood.",
+	http.StatusForbidden:             "This request was rejected. Reload the page and try again.",
+	http.StatusNotFound:              "The page you were looking for does not exist.",
+	http.StatusRequestEntityTooLarge: "The upload is too large.",
+	http.StatusMethodNotAllowed:      "This action is not allowed here.",
+	http.StatusInternalServerError:   "Something went wrong on our side.",
 }
 
 func (s *Server) renderError(w http.ResponseWriter, r *http.Request, status int) {

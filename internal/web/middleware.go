@@ -28,7 +28,15 @@ type ctxKey int
 const (
 	userKey ctxKey = iota
 	csrfKey
+	csrfDeferredKey
 )
+
+// csrfDeferred reports whether the CSRF middleware left the token check to the
+// handler (streaming multipart uploads, see csrfProtect).
+func csrfDeferred(ctx context.Context) bool {
+	d, _ := ctx.Value(csrfDeferredKey).(bool)
+	return d
+}
 
 func userFrom(ctx context.Context) *auth.User {
 	u, _ := ctx.Value(userKey).(*auth.User)
@@ -159,6 +167,15 @@ func (s *Server) csrfProtect(next http.Handler) http.Handler {
 				return
 			}
 			provided := r.Header.Get(csrfHeader)
+			if provided == "" && isMultipartUpload(r) {
+				// Parsing the body here would buffer the whole file. The upload
+				// handler instead requires csrf_token as the first multipart
+				// part and checks it before reading the file.
+				ctx := context.WithValue(r.Context(), csrfKey, token)
+				ctx = context.WithValue(ctx, csrfDeferredKey, true)
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
 			if provided == "" && isURLEncodedForm(r) {
 				r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 				if err := r.ParseForm(); err != nil {
@@ -186,6 +203,13 @@ func (s *Server) csrfProtect(next http.Handler) http.Handler {
 
 func isSafeMethod(m string) bool {
 	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
+}
+
+// isMultipartUpload matches only the log upload endpoint: no other route may
+// receive multipart bodies without a header token.
+func isMultipartUpload(r *http.Request) bool {
+	return r.Method == http.MethodPost && r.URL.Path == "/uploads" &&
+		strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
 }
 
 func isURLEncodedForm(r *http.Request) bool {
