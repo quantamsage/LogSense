@@ -2,14 +2,44 @@
 <header class="page-header">
   <div>
     <h1>Dashboard</h1>
-    <p class="muted">Overview of your application activity.</p>
+    <p class="muted">Overview of your uploaded logs.</p>
   </div>
+  <a class="btn btn-primary" href="/uploads/new">Upload logs</a>
 </header>
 
+{{if .Data.Counts.Uploads}}
+<div class="stats">
+  <div class="stat"><div class="stat-label">Uploads</div><div class="stat-value">{{number .Data.Counts.Uploads}}</div></div>
+  <div class="stat"><div class="stat-label">Log records stored</div><div class="stat-value">{{number .Data.Counts.Records}}</div></div>
+  <div class="stat"><div class="stat-label">Records that failed to parse</div><div class="stat-value">{{number .Data.Counts.FailedRecords}}</div></div>
+</div>
+
+<section class="card">
+  <h2>Recent uploads</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>File</th><th>Status</th><th class="num">Stored</th><th class="num">Failed</th><th>Uploaded</th></tr></thead>
+      <tbody>
+        {{range .Data.RecentUploads}}
+        <tr>
+          <td><a href="/uploads/{{.ID}}">{{.Filename}}</a></td>
+          <td><span class="status status-{{.Status}}">{{statusLabel .Status}}</span></td>
+          <td class="num">{{number .SuccessfulRecords}}</td>
+          <td class="num">{{number .FailedRecords}}</td>
+          <td class="muted">{{formatTime .UploadedAt}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{else}}
 <section class="card empty-state">
   <h2>No log data yet</h2>
-  <p class="muted">Activity statistics, error trends and recent critical errors will appear here once logs have been uploaded to your account.</p>
+  <p class="muted">Upload a JSON or plain-text log file to start exploring your application's activity.</p>
+  <a class="btn btn-primary" href="/uploads/new">Upload logs</a>
 </section>
+{{end}}
 
 <section class="card">
   <h2>Account</h2>

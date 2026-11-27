@@ -1,0 +1,81 @@
+{{define "content"}}
+{{$u := .Data.Upload}}
+<header class="page-header">
+  <div>
+    <p class="small"><a href="/uploads">← Upload history</a></p>
+    <h1>{{$u.Filename}}</h1>
+    <p class="muted">{{$u.Format}} · {{bytes $u.SizeBytes}} · uploaded {{formatTime $u.UploadedAt}}
+      {{if not $u.CompletedAt.IsZero}}· processed in {{duration $u.Duration}}{{end}}</p>
+  </div>
+  <span class="status status-{{$u.Status}} status-lg">{{statusLabel $u.Status}}</span>
+</header>
+
+{{with $u.ErrorMessage}}<div class="alert {{if eq $u.Status "failed"}}alert-error{{else}}alert-warn{{end}}" role="alert">{{.}}</div>{{end}}
+
+<div class="stats">
+  <div class="stat"><div class="stat-label">Records processed</div><div class="stat-value">{{number $u.TotalRecords}}</div></div>
+  <div class="stat"><div class="stat-label">Stored</div><div class="stat-value text-ok">{{number $u.SuccessfulRecords}}</div></div>
+  <div class="stat"><div class="stat-label">Failed</div><div class="stat-value {{if $u.FailedRecords}}text-error{{end}}">{{number $u.FailedRecords}}</div></div>
+  <div class="stat"><div class="stat-label">Unstructured</div><div class="stat-value">{{number $u.UnstructuredRecords}}</div>
+    <div class="hint">stored as-is, no known format</div></div>
+</div>
+
+<section class="card">
+  <h2>First records</h2>
+  {{if .Data.Preview}}
+  <div class="table-wrap">
+    <table class="log-table">
+      <thead><tr><th class="num">Line</th><th>Time (UTC)</th><th>Level</th><th>Service</th><th>Component</th><th>Message</th></tr></thead>
+      <tbody>
+        {{range .Data.Preview}}
+        <tr>
+          <td class="num muted">{{.LineNumber}}</td>
+          <td class="mono nowrap">{{logTime .Timestamp}}</td>
+          <td>{{if .Level}}<span class="sev sev-{{.Level}}">{{.Level}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+          <td>{{or .Service "—"}}</td>
+          <td>{{or .Component "—"}}</td>
+          <td class="message">{{.Message}}{{if not .Structured}} <span class="tag">unstructured</span>{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="muted">No records were stored from this file.</p>
+  {{end}}
+</section>
+
+<section class="card" id="errors">
+  <h2>Parse errors</h2>
+  {{if .Data.Errors}}
+    {{if lt .Data.ErrorsTotal $u.FailedRecords}}
+    <p class="muted small">Details are kept for the first {{number .Data.ErrorsTotal}} of {{number $u.FailedRecords}} failed records.</p>
+    {{end}}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="num">Line</th><th>Reason</th><th>Content</th></tr></thead>
+        <tbody>
+          {{range .Data.Errors}}
+          <tr>
+            <td class="num muted">{{.LineNumber}}</td>
+            <td>{{.Reason}}</td>
+            <td class="mono excerpt">{{.RawExcerpt}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{if gt .Data.Pages 1}}
+    <nav class="pagination" aria-label="Parse error pages">
+      {{if gt .Data.Page 1}}<a class="btn btn-sm" href="?page={{sub .Data.Page 1}}#errors">Previous</a>{{end}}
+      <span class="muted small">Page {{.Data.Page}} of {{.Data.Pages}}</span>
+      {{if lt .Data.Page .Data.Pages}}<a class="btn btn-sm" href="?page={{add .Data.Page 1}}#errors">Next</a>{{end}}
+    </nav>
+    {{end}}
+  {{else if $u.FailedRecords}}
+    <p class="muted">No error details on this page.</p>
+  {{else}}
+    <p class="muted">Every record in this file was stored.</p>
+  {{end}}
+</section>
+{{end}}

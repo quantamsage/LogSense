@@ -1,0 +1,44 @@
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <h1>Upload history</h1>
+    <p class="muted">Every file you have uploaded and how it was processed.</p>
+  </div>
+  <a class="btn btn-primary" href="/uploads/new">Upload logs</a>
+</header>
+
+{{if .Data}}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>File</th><th>Status</th>
+        <th class="num">Records</th><th class="num">Stored</th><th class="num">Failed</th><th class="num">Unstructured</th>
+        <th class="num">Size</th><th>Uploaded</th><th class="num">Processing</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Data}}
+      <tr>
+        <td><a href="/uploads/{{.ID}}">{{.Filename}}</a> <span class="tag">{{.Format}}</span></td>
+        <td><span class="status status-{{.Status}}">{{statusLabel .Status}}</span></td>
+        <td class="num">{{number .TotalRecords}}</td>
+        <td class="num">{{number .SuccessfulRecords}}</td>
+        <td class="num">{{number .FailedRecords}}</td>
+        <td class="num">{{number .UnstructuredRecords}}</td>
+        <td class="num">{{bytes .SizeBytes}}</td>
+        <td class="muted">{{formatTime .UploadedAt}}</td>
+        <td class="num">{{duration .Duration}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<section class="card empty-state">
+  <h2>No uploads yet</h2>
+  <p class="muted">Upload a JSON or plain-text log file to get started.</p>
+  <a class="btn btn-primary" href="/uploads/new">Upload logs</a>
+</section>
+{{end}}
+{{end}}
