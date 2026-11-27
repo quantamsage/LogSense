@@ -23,7 +23,7 @@ func openTemp(t *testing.T) (*sql.DB, string) {
 
 func TestOpenCreatesSchema(t *testing.T) {
 	db, _ := openTemp(t)
-	for _, table := range []string{"users", "sessions", "schema_migrations"} {
+	for _, table := range []string{"users", "sessions", "schema_migrations", "log_uploads", "logs", "parse_errors"} {
 		var name string
 		err := db.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&name)
 		if err != nil {
@@ -160,5 +160,42 @@ func TestTimeFormatSortsChronologically(t *testing.T) {
 	got, err := ParseTime(FormatTime(a))
 	if err != nil || !got.Equal(a.Truncate(time.Microsecond)) {
 		t.Fatalf("round trip: %v %v", got, err)
+	}
+}
+
+func TestLogTablesConstraintsAndCascade(t *testing.T) {
+	db, _ := openTemp(t)
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec(`INSERT INTO users (id, email, password_hash, created_at) VALUES (1, 'a@b.co', 'h', 'now')`)
+	mustExec(`INSERT INTO log_uploads (id, user_id, filename, format, uploaded_at) VALUES (1, 1, 'a.log', 'text', 'now')`)
+	mustExec(`INSERT INTO logs (upload_id, user_id, line_number, level, message, raw_content, created_at) VALUES (1, 1, 1, 'ERROR', 'm', 'm', 'now')`)
+	mustExec(`INSERT INTO parse_errors (upload_id, line_number, reason, raw_excerpt) VALUES (1, 2, 'bad', '{')`)
+
+	for name, q := range map[string]string{
+		"unknown level":     `INSERT INTO logs (upload_id, user_id, line_number, level, message, raw_content, created_at) VALUES (1, 1, 3, 'LOUD', 'm', 'm', 'now')`,
+		"bad format":        `INSERT INTO log_uploads (user_id, filename, format, uploaded_at) VALUES (1, 'x', 'xml', 'now')`,
+		"bad status":        `INSERT INTO log_uploads (user_id, filename, format, status, uploaded_at) VALUES (1, 'x', 'text', 'done', 'now')`,
+		"inconsistent":      `INSERT INTO log_uploads (user_id, filename, format, total_records, successful_records, uploaded_at) VALUES (1, 'x', 'text', 5, 3, 'now')`,
+		"empty filename":    `INSERT INTO log_uploads (user_id, filename, format, uploaded_at) VALUES (1, '', 'text', 'now')`,
+		"zero line number":  `INSERT INTO parse_errors (upload_id, line_number, reason, raw_excerpt) VALUES (1, 0, 'r', 'x')`,
+		"unknown upload id": `INSERT INTO logs (upload_id, user_id, line_number, message, raw_content, created_at) VALUES (99, 1, 1, 'm', 'm', 'now')`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("%s: constraint not enforced", name)
+		}
+	}
+
+	mustExec(`DELETE FROM log_uploads WHERE id = 1`)
+	for _, table := range []string{"logs", "parse_errors"} {
+		var n int
+		db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n)
+		if n != 0 {
+			t.Errorf("%s not cascaded on upload delete: %d rows", table, n)
+		}
 	}
 }

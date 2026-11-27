@@ -22,6 +22,8 @@ type Config struct {
 	CookieSecure    bool
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
+	// MaxUploadBytes caps the size of one uploaded log file.
+	MaxUploadBytes int64
 }
 
 // Default returns the configuration used when no variables are set.
@@ -33,6 +35,7 @@ func Default() Config {
 		CookieSecure:    false,
 		LogLevel:        slog.LevelInfo,
 		ShutdownTimeout: 10 * time.Second,
+		MaxUploadBytes:  50 << 20,
 	}
 }
 
@@ -78,6 +81,15 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			errs = append(errs, fmt.Errorf("LOGSENSE_SHUTDOWN_TIMEOUT: invalid duration %q", v))
 		} else {
 			cfg.ShutdownTimeout = d
+		}
+	}
+
+	if v, ok := lookup("LOGSENSE_MAX_UPLOAD_MB"); ok && v != "" {
+		mb, err := strconv.Atoi(v)
+		if err != nil || mb < 1 || mb > 1024 {
+			errs = append(errs, fmt.Errorf("LOGSENSE_MAX_UPLOAD_MB: must be a whole number between 1 and 1024, got %q", v))
+		} else {
+			cfg.MaxUploadBytes = int64(mb) << 20
 		}
 	}
 

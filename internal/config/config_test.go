@@ -34,11 +34,12 @@ func TestLoadOverrides(t *testing.T) {
 		"LOGSENSE_COOKIE_SECURE":    "true",
 		"LOGSENSE_LOG_LEVEL":        "debug",
 		"LOGSENSE_SHUTDOWN_TIMEOUT": "3s",
+		"LOGSENSE_MAX_UPLOAD_MB":    "7",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{":9999", "/tmp/x.db", 30 * time.Minute, true, slog.LevelDebug, 3 * time.Second}
+	want := Config{":9999", "/tmp/x.db", 30 * time.Minute, true, slog.LevelDebug, 3 * time.Second, 7 << 20}
 	if cfg != want {
 		t.Fatalf("got %+v, want %+v", cfg, want)
 	}
@@ -50,11 +51,12 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"LOGSENSE_COOKIE_SECURE":    "maybe",
 		"LOGSENSE_LOG_LEVEL":        "loud",
 		"LOGSENSE_SHUTDOWN_TIMEOUT": "-1s",
+		"LOGSENSE_MAX_UPLOAD_MB":    "0",
 	}))
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	for _, name := range []string{"SESSION_TTL", "COOKIE_SECURE", "LOG_LEVEL", "SHUTDOWN_TIMEOUT"} {
+	for _, name := range []string{"SESSION_TTL", "COOKIE_SECURE", "LOG_LEVEL", "SHUTDOWN_TIMEOUT", "MAX_UPLOAD_MB"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not mention %s", err, name)
 		}
