@@ -60,6 +60,12 @@ func run() error {
 	} else if n > 0 {
 		logger.Warn("marked uploads interrupted by the last shutdown as failed", "count", n)
 	}
+	// Rows stored before message patterns existed get them now (no-op afterwards).
+	if n, err := logs.BackfillMessagePatterns(ctx); err != nil {
+		return fmt.Errorf("backfill message patterns: %w", err)
+	} else if n > 0 {
+		logger.Info("backfilled message patterns", "rows", n)
+	}
 	ingester := ingest.NewIngester(logs, ingest.Options{MaxBytes: cfg.MaxUploadBytes})
 
 	server, err := web.New(web.Options{

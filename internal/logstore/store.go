@@ -99,8 +99,8 @@ func (s *Store) WriteBatch(ctx context.Context, uploadID, userID int64, b ingest
 	created := database.FormatTime(at)
 	if len(b.Entries) > 0 {
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO logs
-			(upload_id, user_id, line_number, timestamp, level, message, service, component, source, raw_content, structured, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+			(upload_id, user_id, line_number, timestamp, level, message, message_pattern, service, component, source, raw_content, structured, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 		if err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func (s *Store) WriteBatch(ctx context.Context, uploadID, userID int64, b ingest
 				ts = database.FormatTime(e.Timestamp)
 			}
 			if _, err := stmt.ExecContext(ctx, uploadID, userID, e.LineNumber, ts, nullable(e.Level),
-				e.Message, nullable(e.Service), nullable(e.Component), nullable(e.Source),
+				e.Message, MessagePattern(e.Message), nullable(e.Service), nullable(e.Component), nullable(e.Source),
 				e.Raw, boolInt(e.Structured), created); err != nil {
 				return fmt.Errorf("insert log line %d: %w", e.LineNumber, err)
 			}
