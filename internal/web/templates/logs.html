@@ -1,0 +1,93 @@
+{{define "content"}}
+{{$d := .Data}}
+<header class="page-header">
+  <div>
+    <h1>Log explorer</h1>
+    <p class="muted">Search and filter your stored log entries. Times are UTC.</p>
+  </div>
+</header>
+
+<form method="get" action="/logs" class="card filters" aria-label="Log filters">
+  <div class="filter-grid">
+    <label class="span-2">Search message or raw line
+      <input type="search" name="q" value="{{$d.Form.Query}}" maxlength="200" placeholder="e.g. timeout, req-1043, /api/payments">
+    </label>
+    <label>Service
+      <select name="service">
+        <option value="">All services</option>
+        {{range $d.Services}}<option value="{{.}}" {{if eq . $d.Form.Service}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </label>
+    <label>Component
+      <select name="component">
+        <option value="">All components</option>
+        {{range $d.Components}}<option value="{{.}}" {{if eq . $d.Form.Component}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </label>
+    <label>From (UTC)
+      <input type="datetime-local" name="start" value="{{$d.Form.Start}}" step="1">
+    </label>
+    <label>To (UTC, exclusive)
+      <input type="datetime-local" name="end" value="{{$d.Form.End}}" step="1">
+    </label>
+    <label>Upload
+      <select name="upload">
+        <option value="">All uploads</option>
+        {{range $d.Uploads}}<option value="{{.ID}}" {{if eq (printf "%d" .ID) $d.Form.Upload}}selected{{end}}>{{.Filename}} (#{{.ID}})</option>{{end}}
+      </select>
+    </label>
+    <label>Order
+      <select name="order">
+        <option value="desc">Newest first</option>
+        <option value="asc" {{if eq $d.Form.Order "asc"}}selected{{end}}>Oldest first</option>
+      </select>
+    </label>
+  </div>
+  <fieldset class="level-filter">
+    <legend>Severity</legend>
+    {{range $d.Levels}}
+    <label class="check"><input type="checkbox" name="level" value="{{.}}" {{if index $d.Form.Levels .}}checked{{end}}> <span class="sev sev-{{.}}">{{.}}</span></label>
+    {{end}}
+  </fieldset>
+  <div class="actions">
+    <button type="submit" class="btn btn-primary">Apply filters</button>
+    {{if $d.Filtered}}<a class="btn" href="{{$d.ResetURL}}">Clear</a>{{end}}
+  </div>
+</form>
+
+{{range $d.Errors}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+
+{{if not $d.Errors}}
+<section class="card" aria-live="polite">
+  <div class="results-head">
+    <h2>{{number $d.Total}} matching {{if eq $d.Total 1}}entry{{else}}entries{{end}}</h2>
+    {{if $d.Form.Start}}{{else}}{{if $d.Form.End}}{{else}}<span class="hint">Entries without a timestamp are listed last (newest first) or first (oldest first).</span>{{end}}{{end}}
+  </div>
+  {{if $d.Entries}}
+  <div class="table-wrap">
+    <table class="log-table">
+      <thead><tr><th>Time (UTC)</th><th>Level</th><th>Service</th><th>Component</th><th>Message</th></tr></thead>
+      <tbody>
+        {{range $d.Entries}}
+        <tr>
+          <td class="mono nowrap"><a href="/logs/{{.ID}}" aria-label="Open entry {{.ID}}">{{logTime .Timestamp}}</a></td>
+          <td>{{if .Level}}<span class="sev sev-{{.Level}}">{{.Level}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+          <td class="nowrap">{{or .Service "—"}}</td>
+          <td class="nowrap">{{or .Component "—"}}</td>
+          <td class="message"><a class="row-link" href="/logs/{{.ID}}">{{truncate .Message 300}}</a>{{if not .Structured}} <span class="tag">unstructured</span>{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <nav class="pagination" aria-label="Result pages">
+    {{if $d.FirstURL}}<a class="btn btn-sm" href="{{$d.FirstURL}}">« {{if eq $d.Form.Order "asc"}}Oldest{{else}}Newest{{end}}</a>{{end}}
+    {{if $d.PrevURL}}<a class="btn btn-sm" href="{{$d.PrevURL}}" rel="prev">‹ {{if eq $d.Form.Order "asc"}}Older{{else}}Newer{{end}}</a>{{end}}
+    {{if $d.NextURL}}<a class="btn btn-sm" href="{{$d.NextURL}}" rel="next">{{if eq $d.Form.Order "asc"}}Newer{{else}}Older{{end}} ›</a>{{end}}
+  </nav>
+  {{else}}
+  <p class="muted">{{if $d.Filtered}}No entries match these filters.{{else}}No log entries yet. <a href="/uploads/new">Upload a log file</a> to get started.{{end}}</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

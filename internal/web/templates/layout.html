@@ -13,6 +13,7 @@
       <a class="brand" href="/">Log<span>Sense</span></a>
       <nav class="nav">
         <a href="/" {{if eq .Nav "dashboard.html"}}class="active" aria-current="page"{{end}}>Dashboard</a>
+        <a href="/logs" {{if or (eq .Nav "logs.html") (eq .Nav "log_detail.html")}}class="active" aria-current="page"{{end}}>Log explorer</a>
         <a href="/uploads/new" {{if eq .Nav "uploads_new.html"}}class="active" aria-current="page"{{end}}>Upload logs</a>
         <a href="/uploads" {{if or (eq .Nav "uploads.html") (eq .Nav "upload_detail.html")}}class="active" aria-current="page"{{end}}>Upload history</a>
       </nav>

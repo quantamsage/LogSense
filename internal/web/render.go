@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"logsense/internal/auth"
 )
@@ -43,8 +44,17 @@ var templateFuncs = template.FuncMap{
 	"statusLabel": func(s string) string {
 		return strings.ReplaceAll(s, "_", " ")
 	},
-	"add": func(a, b int) int { return a + b },
-	"sub": func(a, b int) int { return a - b },
+	"truncate": truncate,
+	"add":      func(a, b int) int { return a + b },
+	"sub":      func(a, b int) int { return a - b },
+}
+
+// truncate shortens s to at most n characters, adding an ellipsis.
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n]) + "…"
 }
 
 func formatBytes(n int64) string {

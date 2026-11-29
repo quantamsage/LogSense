@@ -1,0 +1,68 @@
+{{define "content"}}
+{{$e := .Data.Entry}}
+<header class="page-header">
+  <div>
+    <p class="small"><a href="/logs">← Log explorer</a></p>
+    <h1>Log entry #{{$e.ID}}</h1>
+    <p class="muted">From <a href="/uploads/{{$e.UploadID}}">{{$e.Filename}}</a>, line {{$e.LineNumber}}</p>
+  </div>
+  {{if $e.Level}}<span class="sev sev-{{$e.Level}} status-lg">{{$e.Level}}</span>{{end}}
+</header>
+
+<section class="card">
+  <h2>Fields</h2>
+  <dl class="details">
+    <dt>Time (UTC)</dt><dd class="mono">{{if $e.Timestamp.IsZero}}<span class="muted">not recognized</span>{{else}}{{logTime $e.Timestamp}}{{end}}</dd>
+    <dt>Level</dt><dd>{{or $e.Level "—"}}</dd>
+    <dt>Service</dt><dd>{{if $e.Service}}<a href="/logs?service={{$e.Service}}">{{$e.Service}}</a>{{else}}—{{end}}</dd>
+    <dt>Component</dt><dd>{{if $e.Component}}<a href="/logs?component={{$e.Component}}">{{$e.Component}}</a>{{else}}—{{end}}</dd>
+    <dt>Source</dt><dd>{{or $e.Source "—"}}</dd>
+    <dt>Format</dt><dd>{{if $e.Structured}}parsed{{else}}unstructured (stored as-is){{end}}</dd>
+    <dt>Message</dt><dd class="message">{{$e.Message}}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Original line</h2>
+  <pre class="raw">{{$e.RawContent}}</pre>
+</section>
+
+<section class="card">
+  <div class="results-head">
+    <h2>Surrounding events</h2>
+    {{if $e.Timestamp.IsZero}}
+      <span class="hint">This entry has no timestamp, so its neighbours are the adjacent lines of the same file.</span>
+    {{else if $e.Service}}
+      <nav class="segmented" aria-label="Which events to show">
+        <a href="/logs/{{$e.ID}}" {{if not .Data.SameService}}aria-current="true"{{end}}>All services</a>
+        <a href="/logs/{{$e.ID}}?context=service" {{if .Data.SameService}}aria-current="true"{{end}}>Only {{$e.Service}}</a>
+      </nav>
+    {{end}}
+  </div>
+  <div class="table-wrap">
+    <table class="log-table">
+      <thead><tr><th>Time (UTC)</th><th>Level</th><th>Service</th><th>Message</th></tr></thead>
+      <tbody>
+        {{range .Data.Before}}{{template "context-row" .}}{{end}}
+        <tr class="current" aria-current="true">
+          <td class="mono nowrap">{{logTime $e.Timestamp}}</td>
+          <td>{{if $e.Level}}<span class="sev sev-{{$e.Level}}">{{$e.Level}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+          <td class="nowrap">{{or $e.Service "—"}}</td>
+          <td class="message"><strong>{{truncate $e.Message 300}}</strong> <span class="tag">this entry</span></td>
+        </tr>
+        {{range .Data.After}}{{template "context-row" .}}{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if and (not .Data.Before) (not .Data.After)}}<p class="muted small">No other events around this one.</p>{{end}}
+</section>
+{{end}}
+
+{{define "context-row"}}
+<tr>
+  <td class="mono nowrap"><a href="/logs/{{.ID}}">{{logTime .Timestamp}}</a></td>
+  <td>{{if .Level}}<span class="sev sev-{{.Level}}">{{.Level}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+  <td class="nowrap">{{or .Service "—"}}</td>
+  <td class="message">{{truncate .Message 300}}</td>
+</tr>
+{{end}}

@@ -21,7 +21,10 @@
 </div>
 
 <section class="card">
-  <h2>First records</h2>
+  <div class="results-head">
+    <h2>First records</h2>
+    {{if $u.SuccessfulRecords}}<a class="btn btn-sm" href="/logs?upload={{$u.ID}}">Explore all {{number $u.SuccessfulRecords}} records</a>{{end}}
+  </div>
   {{if .Data.Preview}}
   <div class="table-wrap">
     <table class="log-table">
