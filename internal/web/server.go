@@ -85,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /investigations", s.requireUser(http.HandlerFunc(s.handleInvestigationList)))
 	mux.Handle("POST /investigations", s.requireUser(http.HandlerFunc(s.handleStartInvestigation)))
 	mux.Handle("GET /investigations/{id}", s.requireUser(http.HandlerFunc(s.handleInvestigationDetail)))
+	mux.Handle("GET /investigations/{id}/status", s.requireUser(http.HandlerFunc(s.handleInvestigationStatus)))
 
 	// Anything unmatched gets the HTML 404 page.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { s.renderError(w, r, http.StatusNotFound) })
