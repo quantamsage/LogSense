@@ -257,3 +257,20 @@ func TestWrappedResultsCannotBreakOut(t *testing.T) {
 		t.Fatalf("number precision: %s", got)
 	}
 }
+
+// TestDemoProviderEndToEnd runs the development demo provider through the
+// real tools: it must make three tool calls and cite only retrieved entries.
+func TestDemoProviderEndToEnd(t *testing.T) {
+	e := newEnv(t)
+	rec := &memRecorder{}
+	o := e.engine(ai.Demo{}, 8).Run(context.Background(), e.userA, 1, "What went wrong?", rec)
+	if o.Status != StatusCompleted || len(rec.calls) != 3 || rec.calls[2].ToolName != "get_related_events" {
+		t.Fatalf("%+v %+v", o, rec.calls)
+	}
+	if len(o.Meta.Citations) == 0 || len(o.Meta.Flagged()) != 0 || len(o.Meta.MissingSections) != 0 || o.Meta.Confidence != "low" {
+		t.Fatalf("meta %+v", o.Meta)
+	}
+	if !strings.Contains(o.Result, "not written by an AI model") {
+		t.Fatal("demo answer must say it is not AI")
+	}
+}
