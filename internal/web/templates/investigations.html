@@ -1,0 +1,35 @@
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <h1>Investigation history</h1>
+    <p class="muted">Your AI investigations, newest first, with the tools each one used.</p>
+  </div>
+  <a class="btn btn-primary" href="/investigate">New investigation</a>
+</header>
+
+{{if .Data.Investigations}}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Question</th><th>Status</th><th class="num">Tool calls</th><th>Model</th><th>Started</th><th class="num">Duration</th></tr></thead>
+    <tbody>
+      {{range .Data.Investigations}}
+      <tr>
+        <td class="msg-cell"><a href="/investigations/{{.ID}}">{{truncate .Question 140}}</a></td>
+        <td><span class="status status-{{.Status}}">{{.Status}}</span></td>
+        <td class="num">{{.ToolCallCount}}</td>
+        <td class="muted small">{{.Model}}</td>
+        <td class="muted nowrap">{{formatTime .CreatedAt}}</td>
+        <td class="num">{{duration .Duration}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<section class="card empty-state">
+  <h2>No investigations yet</h2>
+  <p class="muted">{{if .Data.Enabled}}Ask a question about your logs to start one.{{else}}AI is not configured on this server.{{end}}</p>
+  <a class="btn btn-primary" href="/investigate">AI investigation</a>
+</section>
+{{end}}
+{{end}}

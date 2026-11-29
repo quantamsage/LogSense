@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} · LogSense</title>
   <link rel="stylesheet" href="/static/css/style.css">
+  {{block "head" .}}{{end}}
 </head>
 <body>
 {{if .User}}
@@ -16,6 +17,8 @@
         <a href="/logs" {{if or (eq .Nav "logs.html") (eq .Nav "log_detail.html")}}class="active" aria-current="page"{{end}}>Log explorer</a>
         <a href="/uploads/new" {{if eq .Nav "uploads_new.html"}}class="active" aria-current="page"{{end}}>Upload logs</a>
         <a href="/uploads" {{if or (eq .Nav "uploads.html") (eq .Nav "upload_detail.html")}}class="active" aria-current="page"{{end}}>Upload history</a>
+        <a href="/investigate" {{if eq .Nav "investigate.html"}}class="active" aria-current="page"{{end}}>AI investigation</a>
+        <a href="/investigations" {{if or (eq .Nav "investigations.html") (eq .Nav "investigation_detail.html")}}class="active" aria-current="page"{{end}}>Investigation history</a>
       </nav>
       <div class="sidebar-footer">
         <span class="user-email" title="{{.User.Email}}">{{.User.Email}}</span>

@@ -13,6 +13,7 @@ import (
 
 	"logsense/internal/auth"
 	"logsense/internal/ingest"
+	"logsense/internal/investigation"
 	"logsense/internal/logstore"
 )
 
@@ -21,6 +22,7 @@ type Server struct {
 	auth           *auth.Service
 	logs           *logstore.Store
 	ingester       *ingest.Ingester
+	investigations *investigation.Service
 	logger         *slog.Logger
 	pages          *pageSet
 	cookieSecure   bool
@@ -29,9 +31,12 @@ type Server struct {
 
 // Options configures a Server.
 type Options struct {
-	Auth           *auth.Service
-	Logs           *logstore.Store
-	Ingester       *ingest.Ingester
+	Auth     *auth.Service
+	Logs     *logstore.Store
+	Ingester *ingest.Ingester
+	// Investigations may be nil (or have no engine): the investigation pages
+	// then say AI is not configured.
+	Investigations *investigation.Service
 	Logger         *slog.Logger
 	CookieSecure   bool
 	MaxUploadBytes int64
@@ -48,6 +53,7 @@ func New(opts Options) (*Server, error) {
 		auth:           opts.Auth,
 		logs:           opts.Logs,
 		ingester:       opts.Ingester,
+		investigations: opts.Investigations,
 		logger:         opts.Logger,
 		pages:          pages,
 		cookieSecure:   opts.CookieSecure,
@@ -75,6 +81,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /uploads/{id}", s.requireUser(http.HandlerFunc(s.handleUploadDetail)))
 	mux.Handle("GET /logs", s.requireUser(http.HandlerFunc(s.handleExplorer)))
 	mux.Handle("GET /logs/{id}", s.requireUser(http.HandlerFunc(s.handleLogDetail)))
+	mux.Handle("GET /investigate", s.requireUser(http.HandlerFunc(s.handleInvestigatePage)))
+	mux.Handle("GET /investigations", s.requireUser(http.HandlerFunc(s.handleInvestigationList)))
+	mux.Handle("POST /investigations", s.requireUser(http.HandlerFunc(s.handleStartInvestigation)))
+	mux.Handle("GET /investigations/{id}", s.requireUser(http.HandlerFunc(s.handleInvestigationDetail)))
 
 	// Anything unmatched gets the HTML 404 page.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { s.renderError(w, r, http.StatusNotFound) })

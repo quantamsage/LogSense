@@ -48,6 +48,7 @@ var templateFuncs = template.FuncMap{
 	"percent":  percent,
 	"add":      func(a, b int) int { return a + b },
 	"sub":      func(a, b int) int { return a - b },
+	"int64":    func(n int) int64 { return int64(n) },
 }
 
 // truncate shortens s to at most n characters, adding an ellipsis.

@@ -1,0 +1,76 @@
+{{define "head"}}{{if .Data.Running}}<meta http-equiv="refresh" content="{{.Data.RefreshSeconds}}">{{end}}{{end}}
+
+{{define "content"}}
+{{$inv := .Data.Inv}}
+<header class="page-header">
+  <div>
+    <p class="small"><a href="/investigations">← Investigation history</a></p>
+    <h1>Investigation #{{$inv.ID}}</h1>
+    <p class="question">{{$inv.Question}}</p>
+    <p class="muted small">Started {{formatTime $inv.CreatedAt}} · {{$inv.Model}} · {{$inv.ToolCallCount}} tool call{{if ne $inv.ToolCallCount 1}}s{{end}}{{if not .Data.Running}} · {{duration $inv.Duration}}{{end}}</p>
+  </div>
+  <span class="status status-{{$inv.Status}} status-lg">{{$inv.Status}}</span>
+</header>
+
+{{if .Data.Running}}
+<div class="alert alert-info" role="status">Investigating… this page refreshes every {{.Data.RefreshSeconds}} seconds. Investigations stop after {{.Data.TimeoutSeconds}} seconds at most.</div>
+{{end}}
+{{with $inv.Error}}<div class="alert {{if eq $inv.Status "failed"}}alert-error{{else}}alert-warn{{end}}" role="alert">{{.}}</div>{{end}}
+{{range $inv.Meta.Warnings}}<div class="alert alert-warn">{{.}}</div>{{end}}
+
+{{if .Data.Sections}}
+<section class="card analysis">
+  <div class="results-head">
+    <h2>Analysis</h2>
+    {{with $inv.Meta.Confidence}}<span class="tag confidence confidence-{{.}}">confidence: {{.}}</span>{{end}}
+  </div>
+  {{range .Data.Sections}}
+  <div class="analysis-section{{if .Key}} section-{{.Key}}{{end}}">
+    {{if .Title}}<h3>{{.Title}}</h3>{{end}}
+    <div class="analysis-body">{{range .Segments}}{{if .LogID}}{{if eq .Status "unknown"}}<span class="cite cite-unknown" title="This log ID does not exist in your logs">log {{.LogID}} (unverified)</span>{{else if eq .Status "not_retrieved"}}<a class="cite cite-not_retrieved" href="/logs/{{.LogID}}" title="Exists, but was not retrieved during this investigation">log {{.LogID}} (not retrieved)</a>{{else}}<a class="cite" href="/logs/{{.LogID}}">log {{.LogID}}</a>{{end}}{{else}}{{.Text}}{{end}}{{end}}</div>
+  </div>
+  {{end}}
+  <p class="muted small">Written by the AI model from the tool results below. Log references are checked by the server: plain links were returned by a tool in this investigation; flagged ones were not.</p>
+</section>
+{{end}}
+
+{{if or .Data.Verified .Data.Flagged}}
+<section class="card">
+  <h2>Cited log entries</h2>
+  <ul class="cite-list">
+    {{range .Data.Verified}}<li><a href="/logs/{{.LogID}}">log {{.LogID}}</a> <span class="tag text-ok">verified</span></li>{{end}}
+    {{range .Data.Flagged}}<li>{{if eq .Status "unknown"}}log {{.LogID}} <span class="tag text-error">does not exist in your logs</span>{{else}}<a href="/logs/{{.LogID}}">log {{.LogID}}</a> <span class="tag">exists, not retrieved by any tool</span>{{end}}</li>{{end}}
+  </ul>
+</section>
+{{end}}
+
+<section class="card">
+  <div class="results-head">
+    <h2>Tool calls</h2>
+    <span class="hint">In the order the model requested them. Arguments are shown exactly as the model sent them.</span>
+  </div>
+  {{if .Data.Calls}}
+  <ol class="trace">
+    {{range .Data.Calls}}
+    <li class="trace-item">
+      <div class="trace-head">
+        <span class="mono">#{{.Seq}} {{.ToolName}}</span>
+        {{if .Error}}<span class="status status-failed">error</span>{{else}}<span class="status status-completed">ok</span>{{end}}
+        <span class="muted small">{{.Summary}}{{if .Counted}} · {{duration .Duration}}{{else}} · not counted{{end}}{{if .ResultTruncated}} · result shortened{{end}}</span>
+      </div>
+      <pre class="raw small-pre">{{.ArgumentsPretty}}</pre>
+      {{with .Error}}<p class="text-error small">{{.}}</p>{{end}}
+      {{if .ResultPretty}}
+      <details>
+        <summary class="small">Result ({{bytes (int64 .ResultBytes)}}){{if .ResultClipped}}, first part shown{{end}}</summary>
+        <pre class="raw small-pre">{{.ResultPretty}}</pre>
+      </details>
+      {{end}}
+    </li>
+    {{end}}
+  </ol>
+  {{else}}
+  <p class="muted">{{if .Data.Running}}No tools have been called yet.{{else}}No tools were called.{{end}}</p>
+  {{end}}
+</section>
+{{end}}

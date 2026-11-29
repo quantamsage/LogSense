@@ -1,0 +1,65 @@
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <h1>AI investigation</h1>
+    <p class="muted">Ask a question about your logs. The assistant investigates with read-only tools over your own data, then reports what it found and how sure it is.</p>
+  </div>
+  <a class="btn" href="/investigations">Investigation history</a>
+</header>
+
+{{if not .Data.Enabled}}
+<section class="card">
+  <div class="alert alert-warn" role="status">AI is not configured on this server.</div>
+  <p class="muted">Set <code>LOGSENSE_ANTHROPIC_API_KEY</code> in the server's environment (or <code>.env</code>) and restart to enable investigations. Everything else in LogSense works without it.</p>
+</section>
+{{end}}
+
+<section class="card form-card">
+  {{with .Data.Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  <form method="post" action="/investigations" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label>Question
+      <textarea name="question" rows="4" required minlength="5" maxlength="{{.Data.MaxLength}}" placeholder="Why is my application returning so many HTTP 500 errors?" {{if not .Data.Enabled}}disabled{{end}}>{{.Data.Question}}</textarea>
+      <span class="hint">Times in your logs are UTC. {{if .Data.Model}}Model: {{.Data.Model}}.{{end}}</span>
+    </label>
+    <div>
+      <button type="submit" class="btn btn-primary" {{if not .Data.Enabled}}disabled{{end}}>Start investigation</button>
+    </div>
+  </form>
+  <details class="examples">
+    <summary class="muted small">Example questions</summary>
+    <ul class="small">
+      {{range .Data.Examples}}<li>{{.}}</li>{{end}}
+    </ul>
+  </details>
+</section>
+
+{{if .Data.Recent}}
+<section class="card">
+  <div class="results-head">
+    <h2>Recent investigations</h2>
+    <a class="small" href="/investigations">All</a>
+  </div>
+  {{template "investigation-table" .Data.Recent}}
+</section>
+{{end}}
+{{end}}
+
+{{define "investigation-table"}}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Question</th><th>Status</th><th class="num">Tool calls</th><th>Started</th><th class="num">Duration</th></tr></thead>
+    <tbody>
+      {{range .}}
+      <tr>
+        <td class="msg-cell"><a href="/investigations/{{.ID}}">{{truncate .Question 120}}</a></td>
+        <td><span class="status status-{{.Status}}">{{.Status}}</span></td>
+        <td class="num">{{.ToolCallCount}}</td>
+        <td class="muted nowrap">{{formatTime .CreatedAt}}</td>
+        <td class="num">{{duration .Duration}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
