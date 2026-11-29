@@ -74,6 +74,11 @@ func (e *Executor) Overview(ctx context.Context, userID int64) (json.RawMessage,
 	return json.Marshal(ov)
 }
 
+// KnownServices returns the user's distinct service names.
+func (e *Executor) KnownServices(ctx context.Context, userID int64) ([]string, error) {
+	return e.store.Services(ctx, userID)
+}
+
 // OwnedLogIDs reports which of ids are log entries owned by userID (at most
 // the first 100 IDs are checked).
 func (e *Executor) OwnedLogIDs(ctx context.Context, userID int64, ids []int64) (map[int64]bool, error) {

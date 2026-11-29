@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"logsense/internal/ai"
 )
 
 func getStatus(t *testing.T, c *http.Client, url string) (*http.Response, statusResponse, string) {
@@ -179,5 +182,40 @@ func TestEvidencePanel(t *testing.T) {
 		if resp, _ := get(t, alice, e.srv.URL+x[1]); resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: %d", x[1], resp.StatusCode)
 		}
+	}
+}
+
+// claimFake searches, then answers with statements the claim checks flag,
+// including hostile markup.
+type claimFake struct{}
+
+func (claimFake) Name() string  { return "fake" }
+func (claimFake) Model() string { return "claims-1" }
+func (claimFake) Send(_ context.Context, req ai.Request) (ai.Response, error) {
+	for _, b := range req.Messages[len(req.Messages)-1].Blocks {
+		if b.Type == ai.BlockToolResult {
+			text := "## Summary\nThe inventory-service crashed with 4,711 errors.\n\n## Observations\n- [Confirmed] <img src=x onerror=alert(1)> cache cold\n\n## Confidence\nHigh - sure."
+			return ai.Response{StopReason: ai.StopEndTurn, Blocks: []ai.Block{ai.TextBlock(text)}}, nil
+		}
+	}
+	return ai.Response{StopReason: ai.StopToolUse, Blocks: []ai.Block{
+		{Type: ai.BlockToolUse, ID: "tu1", Name: "search_logs", Input: json.RawMessage(`{"level":"ERROR","limit":5}`)},
+	}}, nil
+}
+
+func TestUnverifiedClaimsShown(t *testing.T) {
+	e := newInvEnv(t, claimFake{})
+	alice := e.withLogs(t, "alice@example.com", exploreLog)
+	path := startInvestigation(t, e, alice, "What broke?")
+	body := waitFinished(t, e, alice, path)
+	for _, want := range []string{"Unverified claims", "unverified claim", `<q class="claim-text">inventory-service</q>`,
+		`<q class="claim-text">4,711 errors</q>`, "&lt;img src=x onerror=alert(1)&gt;", "High confidence is stated, but only 0 verified",
+		`<span class="level level-confirmed">Confirmed</span>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "<img src=x") {
+		t.Fatal("hostile markup rendered")
 	}
 }

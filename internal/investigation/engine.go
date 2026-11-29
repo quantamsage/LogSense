@@ -20,6 +20,8 @@ type Tools interface {
 	Execute(ctx context.Context, userID int64, name string, args json.RawMessage) tools.Result
 	Overview(ctx context.Context, userID int64) (json.RawMessage, error)
 	OwnedLogIDs(ctx context.Context, userID int64, ids []int64) (map[int64]bool, error)
+	// KnownServices lists the user's service names (for claim checks).
+	KnownServices(ctx context.Context, userID int64) ([]string, error)
 }
 
 // Recorder stores the trace of tool calls as they happen.
@@ -102,6 +104,9 @@ type run struct {
 	seq       int            // tool calls requested, including refused ones
 	executed  int            // tool calls counted against the limit
 	retrieved map[int64]bool // log IDs returned by tools in this investigation
+	// corpus is the lower-cased text the model was given (opening message
+	// and tool results), used to check claims in the final answer.
+	corpus strings.Builder
 }
 
 // Run investigates question for userID. It always returns an Outcome; the
@@ -135,7 +140,9 @@ func (e *Engine) RunTurn(ctx context.Context, in TurnInput, rec Recorder) Outcom
 	for _, id := range evidence {
 		r.retrieved[id] = true
 	}
-	r.messages = []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{ai.TextBlock(turnMessage(in.Question, overview, prior))}}}
+	opening := turnMessage(in.Question, overview, prior)
+	r.addCorpus(opening)
+	r.messages = []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{ai.TextBlock(opening)}}}
 
 	forced := false
 	maxModelCalls := e.cfg.MaxToolCalls + 2
@@ -227,6 +234,7 @@ func (r *run) runTools(ctx context.Context, uses []ai.Block) ([]ai.Block, error)
 			for _, id := range res.LogIDs {
 				r.retrieved[id] = true
 			}
+			r.addCorpus(string(res.Output))
 			results = append(results, ai.ToolResultBlock(u.ID, wrapToolResult(u.Name, res.Output), false))
 		}
 		if err := r.record(ctx, call); err != nil {

@@ -78,6 +78,16 @@
   </section>
   {{end}}
 
+  {{if .Meta.Claims}}
+  <section class="claims" aria-label="Unverified claims">
+    <h3>Unverified claims</h3>
+    <p class="muted small">The server compared the analysis with what the tools returned. These statements could not be matched to the retrieved logs; treat them as unverified until you check them.</p>
+    <ul class="claim-list">
+      {{range .Meta.Claims}}<li><span class="tag text-error">unverified claim</span> <q class="claim-text">{{.Text}}</q> <span class="muted small">{{.Detail}}</span></li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+
   {{if or .Verified .Flagged}}
   <section class="citations">
     <h3>Cited log entries</h3>

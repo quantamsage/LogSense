@@ -233,4 +233,5 @@ func (r *run) checkAnalysis(ctx context.Context, text string) {
 	if len(r.meta.EvidenceLevels) == 0 && (present["observations"] || present["root_cause"]) {
 		r.meta.Warnings = append(r.meta.Warnings, "The analysis does not label its statements with evidence levels (confirmed, strongly supported, possible, insufficiently supported), so read its conclusions with care.")
 	}
+	r.checkClaims(ctx, text, sections, r.meta.Verified())
 }

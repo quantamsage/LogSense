@@ -309,3 +309,6 @@ pre.small-pre { font-size: .78rem; max-height: 320px; }
 .level-strongly_supported { color: var(--primary); border-color: #2c4373; }
 .level-possible { color: var(--sev-warn); border-color: #5c4a22; }
 .level-insufficiently_supported { color: var(--muted); border-style: dashed; }
+.claim-list { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.claim-list li { overflow-wrap: anywhere; }
+.claim-text { font-family: var(--mono); font-size: .82rem; }
