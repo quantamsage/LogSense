@@ -15,19 +15,30 @@ import (
 const (
 	recentInvestigations  = 5
 	historyInvestigations = 200
-	// refreshSeconds is how often a running investigation's page reloads
-	// (meta refresh: no script needed, so the strict CSP holds).
+	// refreshSeconds is how often a running investigation's page reloads when
+	// JavaScript is off (meta refresh inside <noscript>); with JavaScript the
+	// external poller updates the progress list from the status endpoint.
 	refreshSeconds   = 3
 	maxShownJSON     = 6000
 	maxShownArgsJSON = 2000
 )
 
-var exampleQuestions = []string{
+// starterQuestions are offered as one-click starting points.
+var starterQuestions = []string{
 	"Why is my application returning so many HTTP 500 errors?",
-	"Which service is experiencing the most errors?",
-	"What happened immediately before the database errors?",
-	"Have errors increased compared to the previous period?",
-	"What is the most likely cause of the payment failures?",
+	"Which service is experiencing the most errors, and why?",
+	"What happened immediately before the first database error?",
+	"Have errors increased compared to the previous hour?",
+	"Are there authentication failures, and what is causing them?",
+	"Are failures in different services related to each other?",
+}
+
+// followUpSuggestions are offered under a finished turn.
+var followUpSuggestions = []string{
+	"What happened just before the first of these errors?",
+	"Which other services were affected at the same time?",
+	"Has the error rate changed compared to the previous hour?",
+	"What should I check first to confirm the root cause?",
 }
 
 type investigatePageData struct {
@@ -35,7 +46,7 @@ type investigatePageData struct {
 	Model     string
 	Question  string
 	Error     string
-	Examples  []string
+	Starters  []string
 	Recent    []investigation.Investigation
 	MaxLength int
 }
@@ -48,7 +59,7 @@ func (s *Server) handleInvestigatePage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderInvestigate(w http.ResponseWriter, r *http.Request, status int, question, problem string) {
 	data := investigatePageData{Enabled: s.aiEnabled(), Question: question, Error: problem,
-		Examples: exampleQuestions, MaxLength: investigation.MaxQuestionLength}
+		Starters: starterQuestions, MaxLength: investigation.MaxQuestionLength}
 	if s.investigations != nil {
 		data.Model = s.investigations.ModelName()
 		recent, err := s.investigations.List(r.Context(), userFrom(r.Context()).ID, investigation.ListOptions{Limit: recentInvestigations})
@@ -62,43 +73,82 @@ func (s *Server) renderInvestigate(w http.ResponseWriter, r *http.Request, statu
 	s.render(w, r, status, "investigate.html", "AI investigation", data)
 }
 
+// questionFrom reads the typed question, or the starter chip that was
+// clicked when the text box is empty.
+func questionFrom(r *http.Request) string {
+	q := r.PostFormValue("question")
+	if strings.TrimSpace(q) == "" {
+		q = r.PostFormValue("starter")
+	}
+	return q
+}
+
 func (s *Server) handleStartInvestigation(w http.ResponseWriter, r *http.Request) {
-	question := r.PostFormValue("question")
+	question := questionFrom(r)
 	if !s.aiEnabled() {
 		s.renderInvestigate(w, r, http.StatusServiceUnavailable, question, "AI investigations are not configured on this server.")
 		return
 	}
 	id, err := s.investigations.Start(r.Context(), userFrom(r.Context()).ID, question)
-	switch {
-	case err == nil:
+	if err == nil {
 		http.Redirect(w, r, "/investigations/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		return
+	}
+	status, msg := startErrorStatus(err)
+	if status == http.StatusInternalServerError {
+		s.logger.Error("start investigation", "err", err)
+		s.renderError(w, r, status)
+		return
+	}
+	s.renderInvestigate(w, r, status, question, msg)
+}
+
+// startErrorStatus maps a start or follow-up error to an HTTP status and a
+// message safe to show.
+func startErrorStatus(err error) (int, string) {
+	switch {
 	case errors.Is(err, investigation.ErrInvalidQuestion):
-		s.renderInvestigate(w, r, http.StatusBadRequest, question,
-			strings.TrimPrefix(err.Error(), investigation.ErrInvalidQuestion.Error()+": "))
-	case errors.Is(err, investigation.ErrBusy):
-		s.renderInvestigate(w, r, http.StatusConflict, question, err.Error())
+		return http.StatusBadRequest, strings.TrimPrefix(err.Error(), investigation.ErrInvalidQuestion.Error()+": ")
+	case errors.Is(err, investigation.ErrBusy), errors.Is(err, investigation.ErrStillRunning), errors.Is(err, investigation.ErrTooManyTurns):
+		return http.StatusConflict, err.Error()
 	case errors.Is(err, investigation.ErrTooManyRunning), errors.Is(err, investigation.ErrShuttingDown),
 		errors.Is(err, investigation.ErrNotConfigured):
-		s.renderInvestigate(w, r, http.StatusServiceUnavailable, question, err.Error())
-	default:
-		s.logger.Error("start investigation", "err", err)
-		s.renderError(w, r, http.StatusInternalServerError)
+		return http.StatusServiceUnavailable, err.Error()
+	case errors.Is(err, investigation.ErrNotFound):
+		return http.StatusNotFound, ""
 	}
+	return http.StatusInternalServerError, ""
+}
+
+type historyPageData struct {
+	Investigations []investigation.Investigation
+	Enabled        bool
+	Query          string
+	Status         string
+	Statuses       []investigation.Status
+	Filtered       bool
 }
 
 func (s *Server) handleInvestigationList(w http.ResponseWriter, r *http.Request) {
-	var list []investigation.Investigation
+	data := historyPageData{Enabled: s.aiEnabled(), Query: strings.TrimSpace(r.URL.Query().Get("q")),
+		Statuses: []investigation.Status{investigation.StatusRunning, investigation.StatusCompleted, investigation.StatusIncomplete, investigation.StatusFailed}}
+	if len([]rune(data.Query)) > 200 {
+		data.Query = string([]rune(data.Query)[:200])
+	}
+	status := investigation.ParseStatus(r.URL.Query().Get("status"))
+	data.Status = string(status)
+	data.Filtered = data.Query != "" || status != ""
 	if s.investigations != nil {
 		var err error
-		list, err = s.investigations.List(r.Context(), userFrom(r.Context()).ID, investigation.ListOptions{Limit: historyInvestigations})
+		data.Investigations, err = s.investigations.List(r.Context(), userFrom(r.Context()).ID,
+			investigation.ListOptions{Query: data.Query, Status: status, Limit: historyInvestigations})
 		if err != nil {
 			s.logger.Error("list investigations", "err", err)
 			s.renderError(w, r, http.StatusInternalServerError)
 			return
 		}
 	}
-	s.render(w, r, http.StatusOK, "investigations.html", "Investigation history",
-		map[string]any{"Investigations": list, "Enabled": s.aiEnabled()})
+	s.render(w, r, http.StatusOK, "investigations.html", "Investigation history", data)
 }
 
 // ------------------------------------------------------------------ detail
@@ -117,23 +167,45 @@ type renderedSection struct {
 
 type renderedCall struct {
 	investigation.ToolCall
+	Label           string
 	ArgumentsPretty string
 	ResultPretty    string
 	ResultClipped   bool
+}
+
+// turnView is one question of the thread with everything shown for it.
+type turnView struct {
+	investigation.Turn
+	Running  bool
+	Steps    []step
+	Sections []renderedSection
+	Calls    []renderedCall
+	Verified []investigation.Citation
+	Flagged  []investigation.Citation
 }
 
 type investigationDetail struct {
 	Inv            investigation.Investigation
 	Running        bool
 	RefreshSeconds int
-	Sections       []renderedSection
-	Calls          []renderedCall
-	Flagged        []investigation.Citation
-	Verified       []investigation.Citation
 	TimeoutSeconds int
+	Turns          []turnView
+	// Follow-up form state.
+	Enabled       bool
+	CanFollowUp   bool
+	AtTurnLimit   bool
+	MaxTurns      int
+	MaxLength     int
+	Suggestions   []string
+	FollowUpDraft string
+	FollowUpError string
 }
 
 func (s *Server) handleInvestigationDetail(w http.ResponseWriter, r *http.Request) {
+	s.renderDetail(w, r, http.StatusOK, "", "")
+}
+
+func (s *Server) renderDetail(w http.ResponseWriter, r *http.Request, status int, draft, problem string) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 || s.investigations == nil {
 		s.renderError(w, r, http.StatusNotFound)
@@ -146,38 +218,84 @@ func (s *Server) handleInvestigationDetail(w http.ResponseWriter, r *http.Reques
 		s.renderError(w, r, http.StatusNotFound)
 		return
 	}
+	var turns []investigation.Turn
+	var calls []investigation.ToolCall
+	if err == nil {
+		turns, err = s.investigations.Turns(ctx, userID, id)
+	}
+	if err == nil {
+		calls, err = s.investigations.ToolCalls(ctx, userID, id)
+	}
 	if err != nil {
-		s.logger.Error("get investigation", "err", err)
+		s.logger.Error("investigation detail", "err", err)
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
 	}
-	calls, err := s.investigations.ToolCalls(ctx, userID, id)
-	if err != nil {
-		s.logger.Error("investigation tool calls", "err", err)
-		s.renderError(w, r, http.StatusInternalServerError)
-		return
+	running := inv.Status == investigation.StatusRunning
+	data := investigationDetail{Inv: inv, Running: running, RefreshSeconds: refreshSeconds,
+		TimeoutSeconds: int(s.investigations.Timeout().Seconds()),
+		Enabled:        s.aiEnabled(), MaxTurns: investigation.MaxTurns, MaxLength: investigation.MaxQuestionLength,
+		AtTurnLimit: len(turns) >= investigation.MaxTurns, Suggestions: followUpSuggestions,
+		FollowUpDraft: draft, FollowUpError: problem}
+	data.CanFollowUp = data.Enabled && !running && !data.AtTurnLimit
+	byTurn := callsByTurn(turns, calls)
+	for _, t := range turns {
+		data.Turns = append(data.Turns, buildTurnView(t, byTurn[t.ID]))
 	}
-	data := investigationDetail{Inv: inv, Running: inv.Status == investigation.StatusRunning, RefreshSeconds: refreshSeconds,
-		TimeoutSeconds: int(s.investigations.Timeout().Seconds())}
+	s.render(w, r, status, "investigation_detail.html", "Investigation #"+strconv.FormatInt(id, 10), data)
+}
+
+func buildTurnView(t investigation.Turn, calls []investigation.ToolCall) turnView {
+	v := turnView{Turn: t, Running: t.Status == investigation.StatusRunning}
 	statuses := map[int64]investigation.CitationStatus{}
-	for _, c := range inv.Meta.Citations {
+	for _, c := range t.Meta.Citations {
 		statuses[c.LogID] = c.Status
 		if c.Status == investigation.CitationVerified {
-			data.Verified = append(data.Verified, c)
+			v.Verified = append(v.Verified, c)
 		} else {
-			data.Flagged = append(data.Flagged, c)
+			v.Flagged = append(v.Flagged, c)
 		}
 	}
-	for _, sec := range investigation.ParseSections(inv.Result) {
-		data.Sections = append(data.Sections, renderedSection{Title: sec.Title, Key: sec.Key, Segments: linkCitations(sec.Body, statuses)})
+	for _, sec := range investigation.ParseSections(t.Result) {
+		v.Sections = append(v.Sections, renderedSection{Title: sec.Title, Key: sec.Key, Segments: linkCitations(sec.Body, statuses)})
 	}
 	for _, c := range calls {
-		rc := renderedCall{ToolCall: c}
+		st := stepOf(c)
+		v.Steps = append(v.Steps, st)
+		rc := renderedCall{ToolCall: c, Label: st.Label}
 		rc.ArgumentsPretty, _ = prettyJSON(c.Arguments, maxShownArgsJSON)
 		rc.ResultPretty, rc.ResultClipped = prettyJSON(c.Result, maxShownJSON)
-		data.Calls = append(data.Calls, rc)
+		v.Calls = append(v.Calls, rc)
 	}
-	s.render(w, r, http.StatusOK, "investigation_detail.html", "Investigation #"+strconv.FormatInt(id, 10), data)
+	return v
+}
+
+func (s *Server) handleFollowUp(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 || s.investigations == nil {
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
+	question := questionFrom(r)
+	if !s.aiEnabled() {
+		s.renderDetail(w, r, http.StatusServiceUnavailable, question, "AI investigations are not configured on this server.")
+		return
+	}
+	n, err := s.investigations.FollowUp(r.Context(), userFrom(r.Context()).ID, id, question)
+	if err == nil {
+		http.Redirect(w, r, "/investigations/"+strconv.FormatInt(id, 10)+"#turn-"+strconv.Itoa(n), http.StatusSeeOther)
+		return
+	}
+	status, msg := startErrorStatus(err)
+	switch status {
+	case http.StatusNotFound:
+		s.renderError(w, r, status)
+	case http.StatusInternalServerError:
+		s.logger.Error("follow-up", "err", err)
+		s.renderError(w, r, status)
+	default:
+		s.renderDetail(w, r, status, question, msg)
+	}
 }
 
 var citeRe = regexp.MustCompile(`\[log:\s*(\d{1,18})\]`)

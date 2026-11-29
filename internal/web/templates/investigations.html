@@ -2,29 +2,52 @@
 <header class="page-header">
   <div>
     <h1>Investigation history</h1>
-    <p class="muted">Your AI investigations, newest first, with the tools each one used.</p>
+    <p class="muted">Your AI investigations, newest first. Open one to review its steps and evidence, or to ask a follow-up.</p>
   </div>
   <a class="btn btn-primary" href="/investigate">New investigation</a>
 </header>
 
+<form method="get" action="/investigations" class="card filters history-filters">
+  <label>Search questions
+    <input type="search" name="q" value="{{.Data.Query}}" maxlength="200" placeholder="e.g. 500 errors">
+  </label>
+  <label>Status
+    <select name="status">
+      <option value="">Any status</option>
+      {{range .Data.Statuses}}<option value="{{.}}" {{if eq (printf "%s" .) $.Data.Status}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </label>
+  <div class="filter-actions">
+    <button type="submit" class="btn">Filter</button>
+    {{if .Data.Filtered}}<a class="btn btn-ghost" href="/investigations">Clear</a>{{end}}
+  </div>
+</form>
+
 {{if .Data.Investigations}}
 <div class="table-wrap">
   <table>
-    <thead><tr><th>Question</th><th>Status</th><th class="num">Tool calls</th><th>Model</th><th>Started</th><th class="num">Duration</th></tr></thead>
+    <thead><tr><th>Question</th><th>Status</th><th class="num">Questions</th><th class="num">Tool calls</th><th>Model</th><th>Started</th><th></th></tr></thead>
     <tbody>
       {{range .Data.Investigations}}
       <tr>
         <td class="msg-cell"><a href="/investigations/{{.ID}}">{{truncate .Question 140}}</a></td>
         <td><span class="status status-{{.Status}}">{{.Status}}</span></td>
+        <td class="num">{{.TurnCount}}</td>
         <td class="num">{{.ToolCallCount}}</td>
         <td class="muted small">{{.Model}}</td>
         <td class="muted nowrap">{{formatTime .CreatedAt}}</td>
-        <td class="num">{{duration .Duration}}</td>
+        <td class="nowrap"><a class="small" href="/investigations/{{.ID}}#follow-up">Continue</a></td>
       </tr>
       {{end}}
     </tbody>
   </table>
 </div>
+{{else if .Data.Filtered}}
+<section class="card empty-state">
+  <h2>No matching investigations</h2>
+  <p class="muted">No investigation matches these filters.</p>
+  <a class="btn" href="/investigations">Clear filters</a>
+</section>
 {{else}}
 <section class="card empty-state">
   <h2>No investigations yet</h2>

@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -70,5 +71,77 @@ func TestInvestigationStatusEndpoint(t *testing.T) {
 	}
 	if resp, _ := get(t, e.client(t), e.srv.URL+path+"/status"); resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("anonymous: %d", resp.StatusCode)
+	}
+}
+
+func TestFollowUpWorkspaceFlow(t *testing.T) {
+	e := newInvEnv(t, &webFake{})
+	alice := e.withLogs(t, "alice@example.com", exploreLog)
+
+	// A starter chip starts an investigation without typing.
+	token := csrfToken(t, alice, e.srv.URL+"/investigate")
+	if _, page := get(t, alice, e.srv.URL+"/investigate"); !strings.Contains(page, `name="starter"`) || !strings.Contains(page, "HTTP 500 errors") {
+		t.Fatal("starter chips missing")
+	}
+	resp, _ := post(t, alice, e.srv.URL+"/investigations", url.Values{"question": {""}, "starter": {"Why is my application returning so many HTTP 500 errors?"}, "csrf_token": {token}})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("starter: %d", resp.StatusCode)
+	}
+	path := resp.Header.Get("Location")
+	body := waitFinished(t, e, alice, path)
+	for _, want := range []string{"Investigation steps", "Searched ERROR logs: ", `<details class="trace-details">`, `action="` + path + `/follow-ups"`, "Ask follow-up"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("workspace missing %q", want)
+		}
+	}
+	if strings.Contains(body, `<details class="trace-details" open`) {
+		t.Error("trace should be collapsed by default")
+	}
+
+	fu := e.srv.URL + path + "/follow-ups"
+	token = csrfToken(t, alice, e.srv.URL+path)
+	// CSRF, validation and ownership.
+	if resp, _ := post(t, alice, fu, url.Values{"question": {"What happened before?"}}); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("follow-up without token: %d", resp.StatusCode)
+	}
+	if resp, body := post(t, alice, fu, url.Values{"question": {"why"}, "csrf_token": {token}}); resp.StatusCode != http.StatusBadRequest ||
+		!strings.Contains(body, "at least 5 characters") || !strings.Contains(body, ">why</textarea>") {
+		t.Fatalf("short follow-up: %d", resp.StatusCode)
+	}
+	bob, _ := e.loggedIn(t, "bob@example.com")
+	bobToken := csrfToken(t, bob, e.srv.URL+"/investigate")
+	if resp, _ := post(t, bob, fu, url.Values{"question": {"Can I see this?"}, "csrf_token": {bobToken}}); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("bob follow-up: %d", resp.StatusCode)
+	}
+
+	resp, _ = post(t, alice, fu, url.Values{"question": {"What happened <i>before</i> that?"}, "csrf_token": {token}})
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != path+"#turn-2" {
+		t.Fatalf("follow-up: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	body = waitFinished(t, e, alice, path)
+	for _, want := range []string{`id="turn-1"`, `id="turn-2"`, "Follow-up 1", "What happened &lt;i&gt;before&lt;/i&gt; that?", "2 questions"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("thread missing %q", want)
+		}
+	}
+	if strings.Count(body, `class="step step-ok"`) != 2 {
+		t.Errorf("expected one step per turn")
+	}
+
+	// History: search covers follow-up questions; status filter; owner only.
+	if _, hist := get(t, alice, e.srv.URL+"/investigations?q=%3Ci%3Ebefore"); !strings.Contains(hist, path) {
+		t.Fatal("search by follow-up text")
+	}
+	if _, hist := get(t, alice, e.srv.URL+"/investigations?q=nothing+matches"); strings.Contains(hist, path) || !strings.Contains(hist, "No matching investigations") {
+		t.Fatal("search should exclude")
+	}
+	if _, hist := get(t, alice, e.srv.URL+"/investigations?status=failed"); strings.Contains(hist, path) {
+		t.Fatal("status filter")
+	}
+	if _, hist := get(t, alice, e.srv.URL+"/investigations?status=completed&q=500"); !strings.Contains(hist, path) || !strings.Contains(hist, `value="completed" selected`) {
+		t.Fatal("combined filter")
+	}
+	if _, hist := get(t, bob, e.srv.URL+"/investigations?q=500"); strings.Contains(hist, path) {
+		t.Fatal("bob sees alice's investigation")
 	}
 }

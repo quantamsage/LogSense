@@ -2,7 +2,7 @@
 <header class="page-header">
   <div>
     <h1>AI investigation</h1>
-    <p class="muted">Ask a question about your logs. The assistant investigates with read-only tools over your own data, then reports what it found and how sure it is.</p>
+    <p class="muted">Describe a problem. The assistant investigates your own logs with read-only tools (search, error frequency, period comparison, surrounding events), shows each step, and reports what the evidence supports and how sure it is. You can then ask follow-up questions in the same investigation.</p>
   </div>
   <a class="btn" href="/investigations">Investigation history</a>
 </header>
@@ -18,20 +18,20 @@
   {{with .Data.Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
   <form method="post" action="/investigations" class="stack">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <label>Question
+    <label>What do you want to find out?
       <textarea name="question" rows="4" required minlength="5" maxlength="{{.Data.MaxLength}}" placeholder="Why is my application returning so many HTTP 500 errors?" {{if not .Data.Enabled}}disabled{{end}}>{{.Data.Question}}</textarea>
-      <span class="hint">Times in your logs are UTC. {{if .Data.Model}}Model: {{.Data.Model}}.{{end}}</span>
+      <span class="hint">Times in your logs are UTC. Mention a service, time window or error message if you know one. {{if .Data.Model}}Model: {{.Data.Model}}.{{end}}</span>
     </label>
     <div>
       <button type="submit" class="btn btn-primary" {{if not .Data.Enabled}}disabled{{end}}>Start investigation</button>
     </div>
+    <div class="starters">
+      <p class="muted small">Or start from a common troubleshooting question:</p>
+      <div class="chips" role="group" aria-label="Starter questions">
+        {{range .Data.Starters}}<button type="submit" class="chip" name="starter" value="{{.}}" formnovalidate {{if not $.Data.Enabled}}disabled{{end}}>{{.}}</button>{{end}}
+      </div>
+    </div>
   </form>
-  <details class="examples">
-    <summary class="muted small">Example questions</summary>
-    <ul class="small">
-      {{range .Data.Examples}}<li>{{.}}</li>{{end}}
-    </ul>
-  </details>
 </section>
 
 {{if .Data.Recent}}
@@ -48,15 +48,15 @@
 {{define "investigation-table"}}
 <div class="table-wrap">
   <table>
-    <thead><tr><th>Question</th><th>Status</th><th class="num">Tool calls</th><th>Started</th><th class="num">Duration</th></tr></thead>
+    <thead><tr><th>Question</th><th>Status</th><th class="num">Questions</th><th class="num">Tool calls</th><th>Started</th></tr></thead>
     <tbody>
       {{range .}}
       <tr>
         <td class="msg-cell"><a href="/investigations/{{.ID}}">{{truncate .Question 120}}</a></td>
         <td><span class="status status-{{.Status}}">{{.Status}}</span></td>
+        <td class="num">{{.TurnCount}}</td>
         <td class="num">{{.ToolCallCount}}</td>
         <td class="muted nowrap">{{formatTime .CreatedAt}}</td>
-        <td class="num">{{duration .Duration}}</td>
       </tr>
       {{end}}
     </tbody>
