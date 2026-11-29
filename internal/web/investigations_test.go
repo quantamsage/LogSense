@@ -235,4 +235,19 @@ func TestLinkCitations(t *testing.T) {
 	if got != "a <1:verified> b <2:not_retrieved> c <3:unknown>" {
 		t.Fatalf("got %q", got)
 	}
+	segs = linkCitations("- [Confirmed] pool full [log:1]; [possible] cause [log:x]", statuses)
+	got = ""
+	for _, s := range segs {
+		switch {
+		case s.Level != "":
+			got += "{" + s.Level + "|" + s.LevelName + "}"
+		case s.LogID != 0:
+			got += fmt.Sprintf("<%d>", s.LogID)
+		default:
+			got += s.Text
+		}
+	}
+	if got != "- {confirmed|Confirmed} pool full <1>; {possible|Possible} cause [log:x]" {
+		t.Fatalf("levels: %q", got)
+	}
 }

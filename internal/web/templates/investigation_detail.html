@@ -46,10 +46,10 @@
     {{range .Sections}}
     <div class="analysis-section{{if .Key}} section-{{.Key}}{{end}}">
       {{if .Title}}<h4>{{.Title}}</h4>{{end}}
-      <div class="analysis-body">{{range .Segments}}{{if .LogID}}{{if eq .Status "unknown"}}<span class="cite cite-unknown" title="This log ID does not exist in your logs">log {{.LogID}} (unverified)</span>{{else if eq .Status "not_retrieved"}}<a class="cite cite-not_retrieved" href="/logs/{{.LogID}}" title="Exists, but was not retrieved during this investigation">log {{.LogID}} (not retrieved)</a>{{else}}<a class="cite" href="/logs/{{.LogID}}">log {{.LogID}}</a>{{end}}{{else}}{{.Text}}{{end}}{{end}}</div>
+      <div class="analysis-body">{{range .Segments}}{{if .Level}}<span class="level level-{{.Level}}">{{.LevelName}}</span>{{else if .LogID}}{{if eq .Status "unknown"}}<span class="cite cite-unknown" title="This log ID does not exist in your logs">log {{.LogID}} (unverified)</span>{{else if eq .Status "not_retrieved"}}<a class="cite cite-not_retrieved" href="/logs/{{.LogID}}" title="Exists, but was not retrieved during this investigation">log {{.LogID}} (not retrieved)</a>{{else}}<a class="cite" href="/logs/{{.LogID}}">log {{.LogID}}</a>{{end}}{{else}}{{.Text}}{{end}}{{end}}</div>
     </div>
     {{end}}
-    <p class="muted small">Written by the AI model from the evidence below. The server checks every log reference: plain links were returned by a tool in this investigation (verified); flagged ones were not.</p>
+    <p class="muted small">Written by the AI model from the evidence below. Evidence levels: <span class="level level-confirmed">Confirmed</span> shown directly by cited entries, <span class="level level-strongly_supported">Strongly supported</span> pointed to by several entries, <span class="level level-possible">Possible</span> consistent with the evidence, <span class="level level-insufficiently_supported">Insufficiently supported</span> not established by the logs. The server checks every log reference: plain links were returned by a tool in this investigation (verified); flagged ones were not.</p>
   </section>
   {{end}}
 

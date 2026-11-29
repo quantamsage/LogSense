@@ -190,3 +190,22 @@ func dumpTables(t *testing.T, db *sql.DB, tables ...string) string {
 	}
 	return b.String()
 }
+
+func TestMissingEvidenceLevelsWarn(t *testing.T) {
+	e := newEnv(t)
+	for _, tc := range []struct {
+		text string
+		warn bool
+	}{
+		{"## Observations\n- errors happened\n\n## Likely root cause\nThe database.", true},
+		{"## Observations\n- [Confirmed] errors happened\n\n## Likely root cause\n[Possible] The database.", false},
+		{"## Summary\nNothing to see.", false},
+	} {
+		p := &scripted{steps: []func(ai.Request) (ai.Response, error){answer(tc.text)}}
+		o := e.engine(p, 3).Run(context.Background(), e.userA, 1, "q?", nil)
+		warned := strings.Contains(strings.Join(o.Meta.Warnings, " "), "evidence levels")
+		if warned != tc.warn {
+			t.Errorf("%q: warned=%v %v", tc.text, warned, o.Meta.Warnings)
+		}
+	}
+}

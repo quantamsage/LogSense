@@ -41,6 +41,9 @@ type ResultMeta struct {
 	Warnings        []string   `json:"warnings,omitempty"`
 	// Confidence is the level stated in the analysis: high, medium or low.
 	Confidence string `json:"confidence,omitempty"`
+	// EvidenceLevels counts the evidence-level labels used in the analysis,
+	// keyed by LevelConfirmed, LevelStrong, LevelPossible, LevelInsufficient.
+	EvidenceLevels map[string]int `json:"evidence_levels,omitempty"`
 	// StopReason explains how the loop ended (e.g. "final_answer",
 	// "tool_limit_forced_answer", "max_tokens").
 	StopReason   string `json:"stop_reason,omitempty"`

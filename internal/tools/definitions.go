@@ -30,8 +30,10 @@ var definitions = map[string]Definition{
 		Name: SearchLogs,
 		Description: "Search the user's log entries. Use it to find specific errors, request IDs, messages or " +
 			"activity in a time window. Filters combine (AND). Returns the newest matching entries first, " +
-			"with the total number of matches. Messages longer than 300 characters are shortened; use " +
-			"get_log_details for the full entry.",
+			"with matched_total, the exact number of matches: quote that number rather than counting the " +
+			"returned entries, which are capped by limit. To see when matches happen use get_error_frequency; " +
+			"to see what preceded one use get_related_events. Messages longer than 300 characters are " +
+			"shortened; use get_log_details for the full entry.",
 		InputSchema: schema(`{
 			"type": "object",
 			"properties": {
@@ -62,6 +64,8 @@ var definitions = map[string]Definition{
 	GetErrorFrequency: {
 		Name: GetErrorFrequency,
 		Description: "Count ERROR and FATAL entries per time bucket, to see when errors started, peaked or stopped. " +
+			"A spike is a peak well above the typical bucket; once you find one, confirm it with " +
+			"compare_error_periods and look at what happened just before it with get_related_events. " +
 			"Without times it covers all of the user's dated logs. Without an interval it picks one that keeps " +
 			"the series readable. At most 180 buckets: choose a larger interval for long ranges.",
 		InputSchema: schema(`{
@@ -78,7 +82,8 @@ var definitions = map[string]Definition{
 	GetServiceLogs: {
 		Name: GetServiceLogs,
 		Description: "Get recent log entries of one service, newest first, optionally filtered by severity and time. " +
-			"Use it to see what a particular service was doing.",
+			"Use it to see what a particular service was doing, e.g. its WARN entries leading up to a failure. " +
+			"Service names must match exactly; an unknown name returns the list of known services.",
 		InputSchema: schema(`{
 			"type": "object",
 			"properties": {
@@ -94,9 +99,11 @@ var definitions = map[string]Definition{
 	},
 	CompareErrorPeriods: {
 		Name: CompareErrorPeriods,
-		Description: "Compare error activity (ERROR + FATAL) between two time periods, e.g. the last hour against " +
-			"the hour before. Returns counts for each period and the change from the first period to the second. " +
-			"When the first period has no errors the percentage change is null (no baseline).",
+		Description: "Compare error activity (ERROR + FATAL) between two time periods, e.g. a suspected spike " +
+			"window against an equally long window just before it. Returns errors, fatals, warnings and total " +
+			"entries for each period and the change from the first period to the second. Use periods of equal " +
+			"length so the counts are comparable. When the first period has no errors the percentage change is " +
+			"null (no baseline).",
 		InputSchema: schema(`{
 			"type": "object",
 			"properties": {
@@ -114,7 +121,9 @@ var definitions = map[string]Definition{
 		Name: GetRelatedEvents,
 		Description: "Get the events across all services shortly before and after one log entry, in time order. " +
 			"Use it to find what happened immediately before an error (the likely trigger) and what followed. " +
-			"Entries without a timestamp return the adjacent lines of the same file instead.",
+			"Anchor it on the first error of a burst rather than a later one, and look for warnings in the " +
+			"minutes before (pool saturation, retries, slow responses, expiring credentials), including in " +
+			"other services. Entries without a timestamp return the adjacent lines of the same file instead.",
 		InputSchema: schema(`{
 			"type": "object",
 			"properties": {

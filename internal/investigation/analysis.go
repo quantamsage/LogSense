@@ -113,6 +113,47 @@ func CitedLogIDs(text string) []int64 {
 	return out
 }
 
+// Evidence levels the analysis labels its statements with.
+const (
+	LevelConfirmed    = "confirmed"
+	LevelStrong       = "strongly_supported"
+	LevelPossible     = "possible"
+	LevelInsufficient = "insufficiently_supported"
+)
+
+// EvidenceLevelRe matches an evidence-level label such as [Confirmed] or
+// [Strongly supported] (case-insensitive, a few close variants accepted).
+var EvidenceLevelRe = regexp.MustCompile(`(?i)\[\s*(confirmed(?: observation)?|strongly[ -]supported(?: explanation)?|possible(?: explanation)?|insufficiently[ -]supported(?: hypothesis)?|insufficient evidence)\s*\]`)
+
+// EvidenceLevel normalizes a matched label to one of the Level constants and
+// returns its display name.
+func EvidenceLevel(label string) (key, name string) {
+	l := strings.ToLower(label)
+	switch {
+	case strings.Contains(l, "confirmed"):
+		return LevelConfirmed, "Confirmed"
+	case strings.Contains(l, "strongly"):
+		return LevelStrong, "Strongly supported"
+	case strings.Contains(l, "possible"):
+		return LevelPossible, "Possible"
+	default:
+		return LevelInsufficient, "Insufficiently supported"
+	}
+}
+
+// countEvidenceLevels counts the labels used in text.
+func countEvidenceLevels(text string) map[string]int {
+	out := map[string]int{}
+	for _, m := range EvidenceLevelRe.FindAllStringSubmatch(text, -1) {
+		k, _ := EvidenceLevel(m[1])
+		out[k]++
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // confidenceRe finds the stated confidence level.
 var confidenceRe = regexp.MustCompile(`(?i)\b(high|medium|moderate|low)\b`)
 
@@ -175,6 +216,7 @@ func (r *run) checkAnalysis(ctx context.Context, text string) {
 			r.meta.MissingSections = append(r.meta.MissingSections, s.Title)
 		}
 	}
+	r.meta.EvidenceLevels = countEvidenceLevels(text)
 
 	if len(ids) == 0 {
 		r.meta.Warnings = append(r.meta.Warnings, "The analysis cites no log entries, so its conclusions are not linked to evidence.")
@@ -187,5 +229,8 @@ func (r *run) checkAnalysis(ctx context.Context, text string) {
 	}
 	if len(r.meta.MissingSections) > 0 {
 		r.meta.Warnings = append(r.meta.Warnings, "The analysis is missing required sections: "+strings.Join(r.meta.MissingSections, ", ")+".")
+	}
+	if len(r.meta.EvidenceLevels) == 0 && (present["observations"] || present["root_cause"]) {
+		r.meta.Warnings = append(r.meta.Warnings, "The analysis does not label its statements with evidence levels (confirmed, strongly supported, possible, insufficiently supported), so read its conclusions with care.")
 	}
 }

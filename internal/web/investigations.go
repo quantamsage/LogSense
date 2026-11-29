@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -157,6 +158,10 @@ type segment struct {
 	Text   string
 	LogID  int64
 	Status string // citation status for log references
+	// Level and LevelName are set for evidence-level labels such as
+	// [Confirmed].
+	Level     string
+	LevelName string
 }
 
 type renderedSection struct {
@@ -335,27 +340,43 @@ func (s *Server) handleFollowUp(w http.ResponseWriter, r *http.Request) {
 
 var citeRe = regexp.MustCompile(`\[log:\s*(\d{1,18})\]`)
 
-// linkCitations splits text into plain segments and [log:N] references. The
-// template escapes the text and links only references to the user's own
-// entries; unknown IDs are shown as flagged, without a link.
+// linkCitations splits text into plain segments, [log:N] references and
+// evidence-level labels. The template escapes the text and links only
+// references to the user's own entries; unknown IDs are shown as flagged,
+// without a link.
 func linkCitations(text string, statuses map[int64]investigation.CitationStatus) []segment {
-	var out []segment
-	last := 0
+	type match struct {
+		start, end int
+		seg        segment
+	}
+	var ms []match
 	for _, m := range citeRe.FindAllStringSubmatchIndex(text, -1) {
-		if m[0] > last {
-			out = append(out, segment{Text: text[last:m[0]]})
-		}
 		id, err := strconv.ParseInt(text[m[2]:m[3]], 10, 64)
 		if err != nil || id <= 0 {
-			out = append(out, segment{Text: text[m[0]:m[1]]})
-		} else {
-			st, ok := statuses[id]
-			if !ok {
-				st = investigation.CitationUnknown // beyond the verification cap: never trusted
-			}
-			out = append(out, segment{LogID: id, Status: string(st)})
+			continue
 		}
-		last = m[1]
+		st, ok := statuses[id]
+		if !ok {
+			st = investigation.CitationUnknown // beyond the verification cap: never trusted
+		}
+		ms = append(ms, match{m[0], m[1], segment{LogID: id, Status: string(st)}})
+	}
+	for _, m := range investigation.EvidenceLevelRe.FindAllStringSubmatchIndex(text, -1) {
+		key, name := investigation.EvidenceLevel(text[m[2]:m[3]])
+		ms = append(ms, match{m[0], m[1], segment{Level: key, LevelName: name}})
+	}
+	sort.Slice(ms, func(i, j int) bool { return ms[i].start < ms[j].start })
+	var out []segment
+	last := 0
+	for _, m := range ms {
+		if m.start < last {
+			continue // overlapping match
+		}
+		if m.start > last {
+			out = append(out, segment{Text: text[last:m.start]})
+		}
+		out = append(out, m.seg)
+		last = m.end
 	}
 	if last < len(text) {
 		out = append(out, segment{Text: text[last:]})

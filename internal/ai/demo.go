@@ -104,7 +104,7 @@ func demoAnswer(results [][]map[string]any) string {
 			if entries, ok := r["entries"].([]any); ok {
 				for i, x := range entries {
 					if e, ok := x.(map[string]any); ok && i < 5 {
-						errorsFound = append(errorsFound, "- "+entryLine(e))
+						errorsFound = append(errorsFound, "- [Confirmed] "+entryLine(e))
 					}
 				}
 			}
@@ -131,7 +131,7 @@ func demoAnswer(results [][]map[string]any) string {
 	}
 	b.WriteString(".\n\n## Observations\n")
 	if len(errorsFound) == 0 {
-		b.WriteString("- No error entries were returned.\n")
+		b.WriteString("- [Confirmed] No error entries were returned.\n")
 	} else {
 		b.WriteString("Most recent error entries returned by search_logs:\n" + strings.Join(errorsFound, "\n") + "\n")
 	}
@@ -141,7 +141,7 @@ func demoAnswer(results [][]map[string]any) string {
 	} else {
 		b.WriteString("Events before the earliest error in the search result (get_related_events):\n" + strings.Join(timeline, "\n") + "\n")
 	}
-	b.WriteString("\n## Likely root cause\nInsufficient evidence: the demo provider does not reason about the data. Configure an Anthropic API key for a real analysis.\n")
+	b.WriteString("\n## Likely root cause\nInsufficient evidence: the demo provider does not reason about the data. Configure an Anthropic API key for a real analysis.\n- [Insufficiently supported] No cause is proposed; the events listed under Evidence are only the ones that happened first.\n")
 	b.WriteString("\n## Confidence\nLow - no analysis was performed.\n")
 	b.WriteString("\n## Recommended actions\n1. Review the cited entries in the log explorer.\n2. Set LOGSENSE_ANTHROPIC_API_KEY and unset LOGSENSE_AI_PROVIDER to run real investigations.\n")
 	return b.String()
