@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -143,5 +144,40 @@ func TestFollowUpWorkspaceFlow(t *testing.T) {
 	}
 	if _, hist := get(t, bob, e.srv.URL+"/investigations?q=500"); strings.Contains(hist, path) {
 		t.Fatal("bob sees alice's investigation")
+	}
+}
+
+// TestEvidencePanel: the entries the tool returned are listed under their
+// tool call with links, the cited one is highlighted, and hostile log text
+// is escaped.
+func TestEvidencePanel(t *testing.T) {
+	e := newInvEnv(t, &webFake{})
+	alice := e.withLogs(t, "alice@example.com", exploreLog)
+	path := startInvestigation(t, e, alice, "Why are requests failing?")
+	body := waitFinished(t, e, alice, path)
+
+	for _, want := range []string{"Evidence retrieved", "2 log entries returned by 1 tool call; 1 cited in the analysis",
+		`<details class="evidence-group" open>`, "Searched ERROR logs: 2 matches", `class="evidence-row is-cited"`,
+		"POST /pay 500 &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;", "query timeout after 3000ms",
+		`<span class="sev sev-ERROR">ERROR</span>`, `<span class="tag">db</span>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("evidence panel missing %q", want)
+		}
+	}
+	if strings.Contains(body, "<script>alert(1)") || strings.Contains(body, "<b>bold</b>") {
+		t.Fatal("hostile log content rendered as markup")
+	}
+	if n := strings.Count(body, `class="evidence-row is-cited"`); n != 1 {
+		t.Fatalf("%d cited rows", n)
+	}
+	// Every evidence row links to the user's own entry, which opens.
+	m := regexp.MustCompile(`<li class="evidence-row[^"]*">\s*<a class="cite" href="(/logs/\d+)">`).FindAllStringSubmatch(body, -1)
+	if len(m) != 2 {
+		t.Fatalf("%d evidence links", len(m))
+	}
+	for _, x := range m {
+		if resp, _ := get(t, alice, e.srv.URL+x[1]); resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d", x[1], resp.StatusCode)
+		}
 	}
 }

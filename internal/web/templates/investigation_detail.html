@@ -53,6 +53,31 @@
   </section>
   {{end}}
 
+  {{if .Evidence}}
+  <section class="evidence" aria-label="Evidence retrieved">
+    <h3>Evidence retrieved</h3>
+    <p class="muted small">{{.EvidenceCount}} log entr{{if eq .EvidenceCount 1}}y{{else}}ies{{end}} returned by {{len .Evidence}} tool call{{if ne (len .Evidence) 1}}s{{end}}{{if .CitedCount}}; {{.CitedCount}} cited in the analysis (highlighted){{end}}. Open an entry to see its full record and surrounding lines.</p>
+    {{range .Evidence}}
+    <details class="evidence-group"{{if .CitedRows}} open{{end}}>
+      <summary><span class="step-n">{{.Seq}}</span> {{.Label}} <span class="muted small">({{len .Rows}} entr{{if eq (len .Rows) 1}}y{{else}}ies{{end}}{{if .CitedRows}}, {{.CitedRows}} cited{{end}})</span></summary>
+      <ul class="evidence-list">
+        {{range .Rows}}
+        <li class="evidence-row{{if .Cited}} is-cited{{end}}">
+          <a class="cite" href="/logs/{{.ID}}">log {{.ID}}</a>
+          {{if .Level}}<span class="sev sev-{{.Level}}">{{.Level}}</span>{{end}}
+          <span class="muted small nowrap">{{if .Timestamp}}{{.Timestamp}}{{else}}no timestamp{{end}}</span>
+          {{with .Service}}<span class="tag">{{.}}</span>{{end}}
+          {{if eq .Role "anchor"}}<span class="tag">anchor</span>{{else if eq .Role "before"}}<span class="tag">before</span>{{else if eq .Role "after"}}<span class="tag">after</span>{{else if eq .Role "example"}}<span class="tag">latest example</span>{{end}}
+          {{if .Cited}}<span class="tag text-ok">cited</span>{{end}}
+          <span class="evidence-msg">{{truncate .Message 300}}</span>
+        </li>
+        {{end}}
+      </ul>
+    </details>
+    {{end}}
+  </section>
+  {{end}}
+
   {{if or .Verified .Flagged}}
   <section class="citations">
     <h3>Cited log entries</h3>

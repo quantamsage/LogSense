@@ -173,6 +173,20 @@ type renderedCall struct {
 	ResultClipped   bool
 }
 
+// evidenceRow is one retrieved log entry in the evidence panel.
+type evidenceRow struct {
+	investigation.EvidenceEntry
+	Cited bool
+}
+
+// evidenceGroup is the entries one tool call returned.
+type evidenceGroup struct {
+	Seq       int
+	Label     string
+	Rows      []evidenceRow
+	CitedRows int
+}
+
 // turnView is one question of the thread with everything shown for it.
 type turnView struct {
 	investigation.Turn
@@ -182,6 +196,11 @@ type turnView struct {
 	Calls    []renderedCall
 	Verified []investigation.Citation
 	Flagged  []investigation.Citation
+	// Evidence groups the retrieved entries by tool call; EvidenceCount is
+	// the number of distinct entries and CitedCount how many were cited.
+	Evidence      []evidenceGroup
+	EvidenceCount int
+	CitedCount    int
 }
 
 type investigationDetail struct {
@@ -259,14 +278,30 @@ func buildTurnView(t investigation.Turn, calls []investigation.ToolCall) turnVie
 	for _, sec := range investigation.ParseSections(t.Result) {
 		v.Sections = append(v.Sections, renderedSection{Title: sec.Title, Key: sec.Key, Segments: linkCitations(sec.Body, statuses)})
 	}
+	seen := map[int64]bool{}
+	cited := map[int64]bool{}
 	for _, c := range calls {
 		st := stepOf(c)
+		if rows := investigation.ExtractEvidence(c); len(rows) > 0 {
+			g := evidenceGroup{Seq: c.Seq, Label: st.Label}
+			for _, e := range rows {
+				_, isCited := statuses[e.ID]
+				g.Rows = append(g.Rows, evidenceRow{EvidenceEntry: e, Cited: isCited})
+				if isCited {
+					g.CitedRows++
+					cited[e.ID] = true
+				}
+				seen[e.ID] = true
+			}
+			v.Evidence = append(v.Evidence, g)
+		}
 		v.Steps = append(v.Steps, st)
 		rc := renderedCall{ToolCall: c, Label: st.Label}
 		rc.ArgumentsPretty, _ = prettyJSON(c.Arguments, maxShownArgsJSON)
 		rc.ResultPretty, rc.ResultClipped = prettyJSON(c.Result, maxShownJSON)
 		v.Calls = append(v.Calls, rc)
 	}
+	v.EvidenceCount, v.CitedCount = len(seen), len(cited)
 	return v
 }
 
