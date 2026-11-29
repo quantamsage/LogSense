@@ -417,6 +417,8 @@ func TestSQLInjectionInEveryStringArgument(t *testing.T) {
 		{GetServiceLogs, "service", ``}, {GetServiceLogs, "start_time", `"service":"api-gateway",`},
 		{GetServiceLogs, "end_time", `"service":"api-gateway",`}, {GetServiceLogs, "level", `"service":"api-gateway",`},
 		{CompareErrorPeriods, "service", times + `,`},
+		{GetTopErrorPatterns, "service", ``}, {GetTopErrorPatterns, "start_time", ``}, {GetTopErrorPatterns, "end_time", ``},
+		{GetRequestTrace, "request_id", ``},
 	}
 	for _, p := range []string{"first_period_start", "first_period_end", "second_period_start", "second_period_end"} {
 		base := strings.Replace(times, `"`+p+`":"`, `"x_`+p+`":"`, 1)
@@ -568,7 +570,7 @@ func TestInternalErrorsAreNotExposed(t *testing.T) {
 	exec := New(brokenStore{}, nil)
 	for tool, args := range map[string]string{
 		SearchLogs: `{}`, GetLogDetails: `{"log_id":1}`, GetErrorFrequency: `{}`, GetServiceLogs: `{"service":"x"}`,
-		GetRelatedEvents: `{"log_id":1}`,
+		GetRelatedEvents: `{"log_id":1}`, GetTopErrorPatterns: `{}`, GetRequestTrace: `{"request_id":"req-1"}`,
 		CompareErrorPeriods: `{"first_period_start":"2026-11-20T09:00:00Z","first_period_end":"2026-11-20T09:20:00Z",
 			"second_period_start":"2026-11-20T09:20:00Z","second_period_end":"2026-11-20T09:40:00Z"}`,
 	} {
@@ -587,4 +589,8 @@ func TestInternalErrorsAreNotExposed(t *testing.T) {
 	if res.Err == nil || res.Err.Code != CodeTimeout {
 		t.Fatalf("timeout: %+v", res.Err)
 	}
+}
+
+func (brokenStore) TopErrorMessages(context.Context, int64, logstore.Filter, int) ([]logstore.MessageGroup, error) {
+	return nil, errDriver
 }

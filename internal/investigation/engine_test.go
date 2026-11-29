@@ -51,7 +51,7 @@ func TestMultiToolInvestigation(t *testing.T) {
 	first := p.requests[0]
 	if !strings.Contains(first.Messages[0].Blocks[0].Text, "<question>\nWhy are payments failing?\n</question>") ||
 		!strings.Contains(first.Messages[0].Blocks[0].Text, `<dataset_overview trust="untrusted">`) ||
-		first.System != systemPrompt || len(first.Tools) != 6 || first.DisableTools {
+		first.System != systemPrompt || len(first.Tools) != 8 || first.DisableTools {
 		t.Fatalf("first request %+v", first)
 	}
 }

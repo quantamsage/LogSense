@@ -8,7 +8,7 @@ import (
 )
 
 func TestDefinitionsAreStrictSchemas(t *testing.T) {
-	if len(definitions) != 6 || len(toolOrder) != 6 {
+	if len(definitions) != 8 || len(toolOrder) != 8 {
 		t.Fatalf("%d definitions, %d in order", len(definitions), len(toolOrder))
 	}
 	for _, name := range toolOrder {
@@ -49,6 +49,8 @@ func TestDefinitionsAreStrictSchemas(t *testing.T) {
 		GetServiceLogs:      {"service", "start_time", "end_time", "level", "limit"},
 		CompareErrorPeriods: {"first_period_start", "first_period_end", "second_period_start", "second_period_end", "service"},
 		GetRelatedEvents:    {"log_id", "before_minutes", "after_minutes", "limit"},
+		GetTopErrorPatterns: {"service", "start_time", "end_time", "limit"},
+		GetRequestTrace:     {"request_id", "limit"},
 	}
 	for name, props := range want {
 		var s struct {

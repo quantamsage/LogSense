@@ -55,7 +55,7 @@ type output struct {
 	items  int
 }
 
-// New returns an Executor with the six investigation tools.
+// New returns an Executor with the investigation tools.
 func New(store LogStore, logger *slog.Logger) *Executor {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
@@ -68,6 +68,8 @@ func New(store LogStore, logger *slog.Logger) *Executor {
 		{definitions[GetServiceLogs], e.getServiceLogs},
 		{definitions[CompareErrorPeriods], e.compareErrorPeriods},
 		{definitions[GetRelatedEvents], e.getRelatedEvents},
+		{definitions[GetTopErrorPatterns], e.getTopErrorPatterns},
+		{definitions[GetRequestTrace], e.getRequestTrace},
 	} {
 		e.tools[t.def.Name] = t
 	}

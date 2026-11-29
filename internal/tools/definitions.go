@@ -10,9 +10,12 @@ const (
 	GetServiceLogs      = "get_service_logs"
 	CompareErrorPeriods = "compare_error_periods"
 	GetRelatedEvents    = "get_related_events"
+	GetTopErrorPatterns = "get_top_error_patterns"
+	GetRequestTrace     = "get_request_trace"
 )
 
-var toolOrder = []string{SearchLogs, GetLogDetails, GetErrorFrequency, GetServiceLogs, CompareErrorPeriods, GetRelatedEvents}
+var toolOrder = []string{SearchLogs, GetLogDetails, GetErrorFrequency, GetServiceLogs, CompareErrorPeriods, GetRelatedEvents,
+	GetTopErrorPatterns, GetRequestTrace}
 
 // Shared schema fragments. Every object sets additionalProperties: false, and
 // the server enforces the same rules (types, ranges, enums) independently of
@@ -124,6 +127,42 @@ var definitions = map[string]Definition{
 			"additionalProperties": false
 		}`),
 	},
+}
+
+func init() {
+	definitions[GetTopErrorPatterns] = Definition{
+		Name: GetTopErrorPatterns,
+		Description: "Group ERROR and FATAL entries by message pattern (numbers, IDs, IPs and emails replaced by " +
+			"placeholders) and return the most frequent patterns with their count, share of all errors, services, " +
+			"first and last occurrence and the latest example entry. Use it to find recurring failures and the " +
+			"services they affect before drilling into individual entries.",
+		InputSchema: schema(`{
+			"type": "object",
+			"properties": {
+				"service": {"type": "string", "description": "Only this service (exact name)."},
+				"start_time": {"type": "string", "description": "Inclusive start. ` + timeDesc + `"},
+				"end_time": {"type": "string", "description": "Exclusive end. ` + timeDesc + `"},
+				"limit": {"type": "integer", "minimum": 1, "maximum": 20, "description": "Patterns to return (default 10, at most 20)."}
+			},
+			"additionalProperties": false
+		}`),
+	}
+	definitions[GetRequestTrace] = Definition{
+		Name: GetRequestTrace,
+		Description: "Follow one request through every service: returns the entries whose message or original " +
+			"line contains the request ID, oldest first, with a per-service breakdown (entry count, levels, first " +
+			"and last time). Use it to correlate failures across services, e.g. a gateway 500 and the database " +
+			"error that caused it. Request IDs usually look like req-1234 or a UUID; take them from other results.",
+		InputSchema: schema(`{
+			"type": "object",
+			"properties": {
+				"request_id": {"type": "string", "description": "The request or trace ID to follow: 3 to 100 characters of letters, digits and . _ : -"},
+				"limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Entries to return (default 30, at most 50)."}
+			},
+			"required": ["request_id"],
+			"additionalProperties": false
+		}`),
+	}
 }
 
 // schema compacts and validates a JSON schema literal at startup.

@@ -54,6 +54,7 @@ type LogStore interface {
 	DataSpan(ctx context.Context, userID int64) (first, last time.Time, ok bool, err error)
 	Services(ctx context.Context, userID int64) ([]string, error)
 	TopErrorServices(ctx context.Context, userID int64, f logstore.Filter, limit int) ([]logstore.ServiceErrors, error)
+	TopErrorMessages(ctx context.Context, userID int64, f logstore.Filter, limit int) ([]logstore.MessageGroup, error)
 }
 
 // Definition describes a tool to the model.

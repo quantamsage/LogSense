@@ -235,11 +235,13 @@ func (s *Store) TopErrorServices(ctx context.Context, userID int64, f Filter, li
 
 // MessageGroup is a group of error entries with the same message pattern.
 type MessageGroup struct {
-	Pattern  string
-	Example  string // the most recent message in the group
-	Count    int64
-	Services []string
-	LastSeen time.Time // zero if no entry in the group has a timestamp
+	Pattern   string
+	Example   string // the most recent message in the group
+	ExampleID int64  // the ID of that entry
+	Count     int64
+	Services  []string
+	FirstSeen time.Time // zero if no entry in the group has a timestamp
+	LastSeen  time.Time // zero if no entry in the group has a timestamp
 }
 
 // TopErrorMessages groups ERROR and FATAL entries by normalized message
@@ -256,14 +258,16 @@ func (s *Store) TopErrorMessages(ctx context.Context, userID int64, f Filter, li
 			FROM logs l WHERE `+where+`
 		),
 		groups AS (
-			SELECT pattern, COUNT(*) AS n, MAX(timestamp) AS last_seen
+			SELECT pattern, COUNT(*) AS n, MIN(timestamp) AS first_seen, MAX(timestamp) AS last_seen
 			FROM errs GROUP BY pattern ORDER BY n DESC, pattern LIMIT ?
 		)
-		SELECT g.pattern, g.n, g.last_seen,
+		SELECT g.pattern, g.n, g.first_seen, g.last_seen,
 		       COALESCE((SELECT GROUP_CONCAT(svc, char(31)) FROM (
 		           SELECT DISTINCT e.service AS svc FROM errs e
 		           WHERE e.pattern = g.pattern AND e.service IS NOT NULL ORDER BY svc)), ''),
 		       (SELECT e.message FROM errs e WHERE e.pattern = g.pattern
+		        ORDER BY e.timestamp DESC, e.id DESC LIMIT 1),
+		       (SELECT e.id FROM errs e WHERE e.pattern = g.pattern
 		        ORDER BY e.timestamp DESC, e.id DESC LIMIT 1)
 		FROM groups g ORDER BY g.n DESC, g.pattern`, args...)
 	if err != nil {
@@ -274,11 +278,15 @@ func (s *Store) TopErrorMessages(ctx context.Context, userID int64, f Filter, li
 	for rows.Next() {
 		var (
 			g        MessageGroup
+			first    sql.NullString
 			last     sql.NullString
 			services string
 		)
-		if err := rows.Scan(&g.Pattern, &g.Count, &last, &services, &g.Example); err != nil {
+		if err := rows.Scan(&g.Pattern, &g.Count, &first, &last, &services, &g.Example, &g.ExampleID); err != nil {
 			return nil, err
+		}
+		if first.Valid {
+			g.FirstSeen, _ = database.ParseTime(first.String)
 		}
 		if last.Valid {
 			g.LastSeen, _ = database.ParseTime(last.String)
