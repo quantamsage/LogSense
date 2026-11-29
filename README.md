@@ -4,10 +4,11 @@ An AI-powered log analysis and troubleshooting platform. Upload application logs
 explore and filter them, spot error patterns, and ask an AI assistant to
 investigate problems through controlled backend tools.
 
-**Current status: Phase 2 — log ingestion and parsing.** Users can register, log
-in, upload JSON and plain-text log files, and review each upload's statistics,
-first records and parse errors. The log explorer, monitoring charts, AI
-investigations and incident reports come in later phases.
+**Current status: Phase 3 — log explorer and monitoring dashboard.** Users can
+register, log in, upload JSON and plain-text log files, search and filter their
+stored entries, inspect any entry with its original line and surrounding events,
+and follow error trends on a dashboard with charts. AI investigations and
+incident reports come in later phases.
 
 ## Requirements
 
@@ -93,10 +94,12 @@ internal/database/     SQLite connection, embedded SQL migrations, time format
   migrations/          NNNN_name.sql files, applied in order
 internal/auth/         registration, bcrypt passwords, server-side sessions
 internal/ingest/       log parsing (JSON, text formats), normalization, streaming ingester
-internal/logstore/     SQL for uploads, log entries and parse errors (user-scoped)
+internal/logstore/     SQL for uploads, entries and parse errors; the shared log
+                       filter, search, keyset pagination and dashboard aggregates
+                       (every query user-scoped and parameterized)
 internal/web/          routes, middleware, CSRF, templates, handlers
   templates/           html/template pages (embedded into the binary)
-  static/              CSS (embedded)
+  static/              CSS, charts.js and vendored Chart.js 4.4.1 (embedded)
 ```
 
 HTTP handlers only translate between HTTP and the services. Business logic lives
@@ -208,13 +211,63 @@ the **first** part and checks it before reading any file data. Scripted clients
 can send the `X-CSRF-Token` header instead. Only `POST /uploads` may defer the
 check in this way, and the Origin check still applies to it.
 
+## Log explorer
+
+**Log explorer** (`/logs`) lists stored entries newest first (or oldest first),
+50 per page. All filtering happens in the database and the filters combine:
+
+| Filter | Behaviour |
+| --- | --- |
+| Search | Case-insensitive substring of the message **or** the original raw line, so request IDs inside JSON fields are found too (`req-1043`, `timeout`, `/api/payments`). Search text is always literal: `%`, `_`, quotes and full-text operators such as `AND`, `*` or `NEAR` match themselves. |
+| Severity | Any combination of DEBUG, INFO, WARN, ERROR and FATAL |
+| Service, component | Exact match, chosen from the values present in your logs |
+| Upload | Entries from one uploaded file |
+| From / To | UTC; *from* is inclusive, *to* exclusive. Entries without a timestamp never match a time range. |
+
+Filters live in the URL, so a filtered view can be bookmarked or shared (it
+still only shows the viewer's own logs). Entries without a timestamp are listed
+after all dated entries when browsing newest first, and before them oldest first.
+
+Selecting an entry opens its detail page: every field, the original line
+exactly as uploaded (escaped, whitespace preserved), and up to five events
+before and after it in time, across all services or only the same service. An
+entry without a timestamp shows the adjacent lines of its file instead.
+
+## Monitoring dashboard
+
+The dashboard computes everything with SQL aggregates over the selected range;
+it never loads all rows.
+
+| Metric | Definition |
+| --- | --- |
+| Log entries, Errors, Warnings, Info, Debug | Entries in the range by level. **Errors** = ERROR + FATAL. Entries with no recognized level are noted separately. |
+| Errors over time | ERROR + FATAL per bucket. The bucket size follows the range: per minute up to 2 hours, per hour up to 5 days, per day up to 180 days, per month beyond. Empty buckets show as zero. Selecting a bar opens those errors in the explorer. |
+| Most error-prone services | Services ranked by ERROR + FATAL count (top 8), with their total entries and error rate. |
+| Most frequent error messages | ERROR + FATAL entries grouped by **message pattern**: numbers, UUIDs, long hex IDs, IP addresses and email addresses are replaced by placeholders, so `timeout after 3012ms` and `timeout after 2998ms` count together. Each group shows its services, last occurrence and a recent example. |
+| Recent critical errors | The 10 newest ERROR and FATAL entries, linked to their detail pages. |
+
+**Time range.** *All data* covers every entry (entries without a timestamp are
+counted in the tiles but cannot appear in the chart). The presets (last hour,
+24 hours, 7 days) count back from the **newest stored entry**, not from the
+current time: uploaded logs are usually historical, so "the last hour" relative
+to now would often be empty. The page always shows the absolute range in use.
+*Custom range* takes explicit UTC times.
+
+**Charts** use Chart.js 4.4.1, bundled with the app (no CDN; the strict
+`script-src 'self'` policy holds). The server builds each chart's data (labels,
+counts and same-site explorer links) and embeds it as JSON in a
+`<script type="application/json">` block, escaped by `html/template`;
+`static/js/charts.js` only reads that JSON and draws it. Each chart has a text
+summary, the figures are also in a table, and animation is off when the system
+asks for reduced motion.
+
 ## Design decisions
 
 ### Database and migrations
 
 - **Driver:** `modernc.org/sqlite`, a pure-Go driver. It builds on any platform
-  without cgo and includes FTS5 for full-text log search in later phases. The
-  trade-off is somewhat lower raw speed than the cgo driver.
+  without cgo and includes FTS5, used for log search. The trade-off is somewhat
+  lower raw speed than the cgo driver.
 - **Connection settings:** foreign keys enforced, WAL journal, 5 s busy timeout,
   and `BEGIN IMMEDIATE` for write transactions to avoid lock-upgrade conflicts.
 - **Migrations:** `internal/database/migrations/NNNN_name.sql` files are embedded
@@ -223,6 +276,32 @@ check in this way, and the Origin check still applies to it.
   migrated by a newer build is refused rather than silently used.
 - **Timestamps:** stored as fixed-width UTC strings
   (`2006-01-02T15:04:05.000000Z`), so text ordering matches time ordering.
+
+### Search and pagination
+
+- **Full-text search with FTS5 and the trigram tokenizer** (migration 0003).
+  Trigram indexing makes any query of 3+ characters a fast, case-insensitive
+  substring match, which is how people search logs. Shorter queries fall back to
+  `LIKE` with escaped wildcards. Each entry indexes one text: its raw line when
+  that already contains the message (plain-text logs), otherwise message plus
+  raw line (JSON logs). Indexing one column instead of two roughly halves the
+  indexing cost. Triggers keep the index in step with inserts, deletes and
+  cascades.
+- **Trade-off:** searches over 100,000 entries take milliseconds in the scale
+  test (a rare term about 15 ms, a page of a common term about 5 ms, counting
+  about 15 ms), but trigram indexing makes ingestion several times slower than
+  without an index: roughly 5,000 entries per second on a typical laptop.
+  `LIKE '%...%'` alone would have kept uploads fast but scanned all of a user's
+  rows on every search.
+- **One filter type** (`logstore.Filter`) is shared by the explorer, the dashboard
+  and later the AI tools, so validation and SQL are written once. Only
+  placeholders carry user input.
+- **Keyset pagination** on `(timestamp, id)`: pages stay stable and fast at any
+  depth. Undated entries sort as the earliest, matching SQLite's own ordering, so
+  the `(user_id, timestamp)` index (which includes the row id) serves both the
+  filter and the order without sorting. A test checks the query plans.
+- **Message patterns** are computed when an entry is stored (`message_pattern`)
+  and backfilled at startup for entries stored before the column existed.
 
 ### Authentication and sessions
 
@@ -257,8 +336,15 @@ check in this way, and the Origin check still applies to it.
 - No rate limiting on login attempts yet (planned for the Phase 6 security review).
 - No password reset or account deletion; uploads cannot be deleted yet.
 - Uploads are processed in the request: the browser waits until the file has
-  been processed (a few seconds for tens of MB).
+  been processed. With search indexing this is roughly 5,000 entries per second,
+  so a 50 MB file of short lines can take over a minute.
 - Only the first JSON array in a file is read; JSON arrays report element
   positions instead of line numbers.
 - Plain-text formats beyond those listed are stored as unstructured records.
-- Searching and filtering stored logs, charts and statistics arrive in Phase 3.
+- Search matches substrings of the message or raw line; it has no boolean
+  operators or field syntax.
+- Dashboard presets are relative to the newest stored entry, not the wall clock.
+- Entries without a timestamp are excluded from time ranges and charts.
+- The error chart shows a single series (ERROR + FATAL); per-service trends need
+  the explorer's service filter.
+- Charts need JavaScript; without it, the tables beside them carry the same figures.
