@@ -122,17 +122,18 @@ func (s *Service) Start(ctx context.Context, userID int64, question string) (int
 	case len(s.running) >= s.opts.MaxConcurrent:
 		return 0, ErrTooManyRunning
 	}
-	id, err := s.opts.Store.Create(ctx, userID, q, s.opts.Engine.ModelName(), s.opts.Now())
+	id, turnID, err := s.opts.Store.Create(ctx, userID, q, s.opts.Engine.ModelName(), s.opts.Now())
 	if err != nil {
 		return 0, err
 	}
 	s.running[userID] = id
 	s.wg.Add(1)
-	go s.run(userID, id, q)
+	go s.run(TurnInput{UserID: userID, InvestigationID: id, TurnID: turnID, Question: q, FirstSeq: 1})
 	return id, nil
 }
 
-func (s *Service) run(userID, id int64, question string) {
+func (s *Service) run(in TurnInput) {
+	userID, id := in.UserID, in.InvestigationID
 	defer s.wg.Done()
 	defer func() {
 		s.mu.Lock()
@@ -149,14 +150,14 @@ func (s *Service) run(userID, id int64, question string) {
 		}()
 		ctx, cancel := context.WithTimeout(s.ctx, s.opts.Timeout)
 		defer cancel()
-		outcome = s.opts.Engine.Run(ctx, userID, id, question, s.opts.Store)
+		outcome = s.opts.Engine.RunTurn(ctx, in, s.opts.Store)
 	}()
 	fctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := s.opts.Store.Finish(fctx, id, outcome, s.opts.Now()); err != nil {
+	if err := s.opts.Store.Finish(fctx, id, in.TurnID, outcome, s.opts.Now()); err != nil {
 		s.opts.Logger.Error("finish investigation", "investigation", id, "err", err)
 	}
-	s.opts.Logger.Info("investigation finished", "investigation", id, "status", outcome.Status,
+	s.opts.Logger.Info("investigation turn finished", "investigation", id, "turn", in.TurnID, "status", outcome.Status,
 		"model_calls", outcome.Meta.ModelCalls, "stop_reason", outcome.Meta.StopReason)
 }
 
@@ -187,7 +188,13 @@ func (s *Service) ToolCalls(ctx context.Context, userID, id int64) ([]ToolCall, 
 	return s.opts.Store.ToolCalls(ctx, userID, id)
 }
 
+// Turns returns the questions and answers of an investigation owned by
+// userID, in order.
+func (s *Service) Turns(ctx context.Context, userID, id int64) ([]Turn, error) {
+	return s.opts.Store.Turns(ctx, userID, id)
+}
+
 // List returns the user's investigations, newest first.
-func (s *Service) List(ctx context.Context, userID int64, limit int) ([]Investigation, error) {
-	return s.opts.Store.List(ctx, userID, limit)
+func (s *Service) List(ctx context.Context, userID int64, opts ListOptions) ([]Investigation, error) {
+	return s.opts.Store.List(ctx, userID, opts)
 }

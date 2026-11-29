@@ -64,11 +64,24 @@ func NewEngine(provider ai.Provider, t Tools, cfg EngineConfig) *Engine {
 // ModelName identifies the provider and model for storage.
 func (e *Engine) ModelName() string { return e.provider.Name() + "/" + e.provider.Model() }
 
-// run holds the state of one investigation.
+// TurnInput describes one turn (question) of an investigation.
+type TurnInput struct {
+	UserID          int64
+	InvestigationID int64
+	// TurnID is stored with every tool call of the turn (0: not stored per turn).
+	TurnID   int64
+	Question string
+	// FirstSeq is the sequence number of the turn's first tool call
+	// (default 1); numbers run across the turns of an investigation.
+	FirstSeq int
+}
+
+// run holds the state of one investigation turn.
 type run struct {
 	e         *Engine
 	userID    int64
 	invID     int64
+	turnID    int64
 	rec       Recorder
 	messages  []ai.Message
 	meta      ResultMeta
@@ -85,14 +98,24 @@ type run struct {
 // one more turn with tools disabled. So there are at most MaxToolCalls + 2
 // model calls.
 func (e *Engine) Run(ctx context.Context, userID, investigationID int64, question string, rec Recorder) Outcome {
-	r := &run{e: e, userID: userID, invID: investigationID, rec: rec, retrieved: map[int64]bool{}}
+	return e.RunTurn(ctx, TurnInput{UserID: userID, InvestigationID: investigationID, Question: question}, rec)
+}
+
+// RunTurn investigates one question of an investigation. The tool-call limit
+// applies to each turn separately.
+func (e *Engine) RunTurn(ctx context.Context, in TurnInput, rec Recorder) Outcome {
+	userID, investigationID := in.UserID, in.InvestigationID
+	r := &run{e: e, userID: userID, invID: investigationID, turnID: in.TurnID, rec: rec, retrieved: map[int64]bool{}}
+	if in.FirstSeq > 1 {
+		r.seq = in.FirstSeq - 1
+	}
 
 	overview, err := e.tools.Overview(ctx, userID)
 	if err != nil {
 		e.cfg.Logger.Warn("investigation overview failed", "investigation", investigationID, "err", err)
 		overview = nil
 	}
-	r.messages = []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{ai.TextBlock(firstMessage(question, overview))}}}
+	r.messages = []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{ai.TextBlock(firstMessage(in.Question, overview))}}}
 
 	forced := false
 	maxModelCalls := e.cfg.MaxToolCalls + 2
@@ -153,7 +176,7 @@ func (r *run) runTools(ctx context.Context, uses []ai.Block) ([]ai.Block, error)
 			return nil, err
 		}
 		r.seq++
-		call := ToolCall{Seq: r.seq, ToolName: u.Name, Arguments: storedArguments(u.Input), CreatedAt: r.e.cfg.Now()}
+		call := ToolCall{TurnID: r.turnID, Seq: r.seq, ToolName: u.Name, Arguments: storedArguments(u.Input), CreatedAt: r.e.cfg.Now()}
 		if call.ToolName == "" {
 			call.ToolName = "(unnamed)"
 		}

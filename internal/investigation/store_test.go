@@ -41,7 +41,7 @@ func TestStoreLifecycleAndOwnership(t *testing.T) {
 	ctx := context.Background()
 	alice, bob := addUser(t, db, "a@example.com"), addUser(t, db, "b@example.com")
 
-	id, err := s.Create(ctx, alice, "Why 500s?", "anthropic/claude-opus-5-5", t0)
+	id, turnID, err := s.Create(ctx, alice, "Why 500s?", "anthropic/claude-opus-5-5", t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestStoreLifecycleAndOwnership(t *testing.T) {
 	}
 
 	meta := ResultMeta{Citations: []Citation{{LogID: 9, Status: CitationVerified}, {LogID: 77, Status: CitationUnknown}}, StopReason: "final_answer", ModelCalls: 3}
-	if err := s.Finish(ctx, id, Outcome{Status: StatusCompleted, Result: "## Summary\nok", Meta: meta}, t0.Add(time.Minute)); err != nil {
+	if err := s.Finish(ctx, id, turnID, Outcome{Status: StatusCompleted, Result: "## Summary\nok", Meta: meta}, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	inv, _ = s.Get(ctx, alice, id)
@@ -85,15 +85,15 @@ func TestStoreLifecycleAndOwnership(t *testing.T) {
 		t.Fatalf("finished %+v", inv)
 	}
 	// A finished investigation is never overwritten.
-	s.Finish(ctx, id, Outcome{Status: StatusFailed, Error: "late"}, t0.Add(2*time.Minute))
+	s.Finish(ctx, id, turnID, Outcome{Status: StatusFailed, Error: "late"}, t0.Add(2*time.Minute))
 	if inv, _ = s.Get(ctx, alice, id); inv.Status != StatusCompleted {
 		t.Fatal("finish overwrote a finished investigation")
 	}
 
 	// History is per user, newest first.
-	id2, _ := s.Create(ctx, alice, "second", "m", t0.Add(time.Hour))
+	id2, _, _ := s.Create(ctx, alice, "second", "m", t0.Add(time.Hour))
 	s.Create(ctx, bob, "bob's", "m", t0)
-	list, err := s.List(ctx, alice, 10)
+	list, err := s.List(ctx, alice, ListOptions{Limit: 10})
 	if err != nil || len(list) != 2 || list[0].ID != id2 || list[1].ID != id {
 		t.Fatalf("list %+v %v", list, err)
 	}
@@ -125,7 +125,7 @@ func TestStoreConstraints(t *testing.T) {
 		}
 	}
 	s := NewSQLStore(db)
-	id, _ := s.Create(context.Background(), uid, "q", "m", t0)
+	id, _, _ := s.Create(context.Background(), uid, "q", "m", t0)
 	if err := s.RecordToolCall(context.Background(), id, ToolCall{Seq: 1, ToolName: "x", Arguments: "{not json", CreatedAt: t0}); err == nil {
 		t.Error("invalid arguments JSON accepted")
 	}
@@ -138,9 +138,9 @@ func TestMarkInterrupted(t *testing.T) {
 	db := openDB(t)
 	s := NewSQLStore(db)
 	uid := addUser(t, db, "a@example.com")
-	running, _ := s.Create(context.Background(), uid, "q1", "m", t0)
-	done, _ := s.Create(context.Background(), uid, "q2", "m", t0)
-	s.Finish(context.Background(), done, Outcome{Status: StatusCompleted, Result: "r"}, t0)
+	running, _, _ := s.Create(context.Background(), uid, "q1", "m", t0)
+	done, doneTurn, _ := s.Create(context.Background(), uid, "q2", "m", t0)
+	s.Finish(context.Background(), done, doneTurn, Outcome{Status: StatusCompleted, Result: "r"}, t0)
 	n, err := s.MarkInterrupted(context.Background(), t0.Add(time.Hour))
 	if err != nil || n != 1 {
 		t.Fatalf("marked %d (%v)", n, err)

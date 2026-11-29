@@ -124,12 +124,12 @@ func TestAPIKeyNeverRecorded(t *testing.T) {
 	}
 	engine := e.engine(provider, 5)
 	ctx := context.Background()
-	id, err := e.sql.Create(ctx, e.userA, "Why timeouts?", engine.ModelName(), sampleClock)
+	id, turnID, err := e.sql.Create(ctx, e.userA, "Why timeouts?", engine.ModelName(), sampleClock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := engine.Run(ctx, e.userA, id, "Why timeouts?", e.sql)
-	if err := e.sql.Finish(ctx, id, o, sampleClock); err != nil {
+	o := engine.RunTurn(ctx, TurnInput{UserID: e.userA, InvestigationID: id, TurnID: turnID, Question: "Why timeouts?"}, e.sql)
+	if err := e.sql.Finish(ctx, id, turnID, o, sampleClock); err != nil {
 		t.Fatal(err)
 	}
 	if o.Status != StatusCompleted || len(o.Meta.Flagged()) != 0 {

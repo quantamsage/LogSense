@@ -68,10 +68,10 @@ func TestServiceRunsAndPersists(t *testing.T) {
 	if calls, _ := s.ToolCalls(context.Background(), e.userB, id); len(calls) != 0 {
 		t.Fatal("user B read user A's trace")
 	}
-	if list, _ := s.List(context.Background(), e.userB, 10); len(list) != 0 {
+	if list, _ := s.List(context.Background(), e.userB, ListOptions{Limit: 10}); len(list) != 0 {
 		t.Fatal("user B history not empty")
 	}
-	if list, _ := s.List(context.Background(), e.userA, 10); len(list) != 1 {
+	if list, _ := s.List(context.Background(), e.userA, ListOptions{Limit: 10}); len(list) != 1 {
 		t.Fatal("user A history")
 	}
 }

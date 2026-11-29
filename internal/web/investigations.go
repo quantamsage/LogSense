@@ -51,7 +51,7 @@ func (s *Server) renderInvestigate(w http.ResponseWriter, r *http.Request, statu
 		Examples: exampleQuestions, MaxLength: investigation.MaxQuestionLength}
 	if s.investigations != nil {
 		data.Model = s.investigations.ModelName()
-		recent, err := s.investigations.List(r.Context(), userFrom(r.Context()).ID, recentInvestigations)
+		recent, err := s.investigations.List(r.Context(), userFrom(r.Context()).ID, investigation.ListOptions{Limit: recentInvestigations})
 		if err != nil {
 			s.logger.Error("list investigations", "err", err)
 			s.renderError(w, r, http.StatusInternalServerError)
@@ -90,7 +90,7 @@ func (s *Server) handleInvestigationList(w http.ResponseWriter, r *http.Request)
 	var list []investigation.Investigation
 	if s.investigations != nil {
 		var err error
-		list, err = s.investigations.List(r.Context(), userFrom(r.Context()).ID, historyInvestigations)
+		list, err = s.investigations.List(r.Context(), userFrom(r.Context()).ID, investigation.ListOptions{Limit: historyInvestigations})
 		if err != nil {
 			s.logger.Error("list investigations", "err", err)
 			s.renderError(w, r, http.StatusInternalServerError)
