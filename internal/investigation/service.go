@@ -132,6 +132,57 @@ func (s *Service) Start(ctx context.Context, userID int64, question string) (int
 	return id, nil
 }
 
+// FollowUp asks a follow-up question in an investigation owned by userID and
+// runs it in the background. The new turn sees a bounded summary of the
+// earlier turns and gets its own tool-call budget. It returns the turn
+// number.
+func (s *Service) FollowUp(ctx context.Context, userID, invID int64, question string) (int, error) {
+	if s.opts.Engine == nil {
+		return 0, ErrNotConfigured
+	}
+	q, err := ValidateQuestion(question)
+	if err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.closed:
+		return 0, ErrShuttingDown
+	case s.running[userID] != 0:
+		return 0, ErrBusy
+	case len(s.running) >= s.opts.MaxConcurrent:
+		return 0, ErrTooManyRunning
+	}
+	turnID, number, err := s.opts.Store.AddTurn(ctx, userID, invID, q, s.opts.Now())
+	if err != nil {
+		return 0, err
+	}
+	in := TurnInput{UserID: userID, InvestigationID: invID, TurnID: turnID, Question: q}
+	turns, err := s.opts.Store.Turns(ctx, userID, invID)
+	if err == nil {
+		in.FirstSeq, err = s.opts.Store.NextSeq(ctx, invID)
+	}
+	if err != nil {
+		// Do not leave the new turn running.
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = s.opts.Store.Finish(fctx, invID, turnID, Outcome{Status: StatusFailed, Error: "The follow-up could not be started."}, s.opts.Now())
+		return 0, err
+	}
+	for _, t := range turns {
+		if t.ID == turnID {
+			continue
+		}
+		in.Prior = append(in.Prior, PriorTurn{Number: t.Number, Question: t.Question, Status: t.Status, Answer: t.Result,
+			EvidenceIDs: t.Meta.VerifiedIDs()})
+	}
+	s.running[userID] = invID
+	s.wg.Add(1)
+	go s.run(in)
+	return number, nil
+}
+
 func (s *Service) run(in TurnInput) {
 	userID, id := in.UserID, in.InvestigationID
 	defer s.wg.Done()

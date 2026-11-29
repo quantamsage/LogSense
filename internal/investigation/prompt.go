@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // systemPrompt is the fixed instruction set for every investigation. It holds
@@ -55,11 +56,95 @@ Numbered, practical next steps, including what to check to confirm the hypothesi
 // limitNotice is appended after the last allowed tool results.
 const limitNotice = `The tool-call limit for this investigation has been reached, so no further tools can be used. Write your final analysis now in the required format, based only on the evidence already gathered. Say explicitly where the evidence is insufficient.`
 
-// firstMessage builds the opening user message: the user's question and an
-// overview of their data, the latter labelled as untrusted.
+// Bounds on the context carried into a follow-up turn: the most recent turns
+// keep their analysis (clipped), older ones only their question and summary,
+// and the evidence list is capped. Tool results of earlier turns are never
+// replayed; the model re-runs tools if it needs the data again.
+const (
+	priorFullTurns     = 3
+	priorAnswerChars   = 6000
+	priorSummaryChars  = 800
+	priorEvidenceLimit = 200
+)
+
+type priorTurnJSON struct {
+	Turn      int     `json:"turn"`
+	Question  string  `json:"question"`
+	Status    Status  `json:"status"`
+	Analysis  string  `json:"analysis,omitempty"`
+	Shortened bool    `json:"analysis_shortened,omitempty"`
+	Evidence  []int64 `json:"verified_evidence_log_ids,omitempty"`
+}
+
+type priorJSON struct {
+	Turns       []priorTurnJSON `json:"earlier_turns"`
+	EvidenceIDs []int64         `json:"evidence_log_ids"`
+}
+
+// priorContext condenses earlier turns into a bounded JSON document and
+// returns the distinct verified evidence IDs it lists.
+func priorContext(turns []PriorTurn) (json.RawMessage, []int64) {
+	if len(turns) == 0 {
+		return nil, nil
+	}
+	var doc priorJSON
+	seen := map[int64]bool{}
+	doc.EvidenceIDs = []int64{}
+	for i, t := range turns {
+		pt := priorTurnJSON{Turn: t.Number, Question: t.Question, Status: t.Status}
+		if i >= len(turns)-priorFullTurns {
+			pt.Analysis, pt.Shortened = clipRunes(t.Answer, priorAnswerChars)
+		} else {
+			pt.Analysis, pt.Shortened = clipRunes(summaryOf(t.Answer), priorSummaryChars)
+			pt.Shortened = true
+		}
+		for _, id := range t.EvidenceIDs {
+			if !seen[id] && len(doc.EvidenceIDs) < priorEvidenceLimit {
+				seen[id] = true
+				doc.EvidenceIDs = append(doc.EvidenceIDs, id)
+				pt.Evidence = append(pt.Evidence, id)
+			}
+		}
+		doc.Turns = append(doc.Turns, pt)
+	}
+	b, _ := json.Marshal(doc)
+	return b, doc.EvidenceIDs
+}
+
+// summaryOf returns the Summary section of an analysis, or its start.
+func summaryOf(answer string) string {
+	for _, s := range ParseSections(answer) {
+		if s.Key == "summary" {
+			return s.Body
+		}
+	}
+	return answer
+}
+
+func clipRunes(s string, n int) (string, bool) {
+	if utf8.RuneCountInString(s) <= n {
+		return s, false
+	}
+	return string([]rune(s)[:n]) + "…", true
+}
+
+// firstMessage builds the opening user message of a first turn.
 func firstMessage(question string, overview json.RawMessage) string {
+	return turnMessage(question, overview, nil)
+}
+
+// turnMessage builds the opening user message of a turn: the user's question,
+// a bounded summary of earlier turns for follow-ups, and an overview of their
+// data. Everything derived from logs is labelled as untrusted.
+func turnMessage(question string, overview, prior json.RawMessage) string {
 	var b strings.Builder
-	b.WriteString("Investigate this question about my application logs:\n\n<question>\n")
+	if len(prior) > 0 {
+		b.WriteString("This is a follow-up question in an ongoing investigation. Earlier questions and your earlier analyses are summarised below so you can build on them. They are your own previous conclusions, not new evidence: re-check with the tools anything the new answer depends on. You may cite the evidence_log_ids listed there; the details of those entries are available through get_log_details.\n\n")
+		b.WriteString(untrustedBlock("earlier_turns", "Earlier turns of this investigation (analyses quote uploaded log text)", prior))
+		b.WriteString("\n\nInvestigate this follow-up question about my application logs:\n\n<question>\n")
+	} else {
+		b.WriteString("Investigate this question about my application logs:\n\n<question>\n")
+	}
 	b.WriteString(question)
 	b.WriteString("\n</question>\n\n")
 	if len(overview) > 0 {

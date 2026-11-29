@@ -74,6 +74,20 @@ type TurnInput struct {
 	// FirstSeq is the sequence number of the turn's first tool call
 	// (default 1); numbers run across the turns of an investigation.
 	FirstSeq int
+	// Prior holds the earlier turns of the investigation, oldest first. Only
+	// a bounded summary of them reaches the model (see priorContext).
+	Prior []PriorTurn
+}
+
+// PriorTurn is an earlier question of the investigation and its answer.
+type PriorTurn struct {
+	Number   int
+	Question string
+	Status   Status
+	Answer   string
+	// EvidenceIDs are the log IDs the answer cited that were verified, i.e.
+	// returned by a tool earlier in this investigation.
+	EvidenceIDs []int64
 }
 
 // run holds the state of one investigation turn.
@@ -115,7 +129,13 @@ func (e *Engine) RunTurn(ctx context.Context, in TurnInput, rec Recorder) Outcom
 		e.cfg.Logger.Warn("investigation overview failed", "investigation", investigationID, "err", err)
 		overview = nil
 	}
-	r.messages = []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{ai.TextBlock(firstMessage(in.Question, overview))}}}
+	prior, evidence := priorContext(in.Prior)
+	// Entries cited (and verified) in earlier turns were returned by tools in
+	// this investigation, so citing them again counts as verified.
+	for _, id := range evidence {
+		r.retrieved[id] = true
+	}
+	r.messages = []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{ai.TextBlock(turnMessage(in.Question, overview, prior))}}}
 
 	forced := false
 	maxModelCalls := e.cfg.MaxToolCalls + 2

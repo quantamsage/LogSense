@@ -70,3 +70,14 @@ func (m ResultMeta) Flagged() []Citation {
 	}
 	return out
 }
+
+// VerifiedIDs returns the verified cited IDs in citation order.
+func (m ResultMeta) VerifiedIDs() []int64 {
+	var out []int64
+	for _, c := range m.Citations {
+		if c.Status == CitationVerified {
+			out = append(out, c.LogID)
+		}
+	}
+	return out
+}
