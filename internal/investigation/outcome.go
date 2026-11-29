@@ -39,6 +39,8 @@ type ResultMeta struct {
 	Citations       []Citation `json:"citations,omitempty"`
 	MissingSections []string   `json:"missing_sections,omitempty"`
 	Warnings        []string   `json:"warnings,omitempty"`
+	// Confidence is the level stated in the analysis: high, medium or low.
+	Confidence string `json:"confidence,omitempty"`
 	// StopReason explains how the loop ended (e.g. "final_answer",
 	// "tool_limit_forced_answer", "max_tokens").
 	StopReason   string `json:"stop_reason,omitempty"`

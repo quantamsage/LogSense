@@ -217,9 +217,12 @@ func errorJSON(code, msg string) string {
 
 // finish completes the investigation with the given status and text.
 func (r *run) finish(ctx context.Context, status Status, text, problem string) Outcome {
-	o := Outcome{Status: status, Result: text, Error: problem}
-	o.Meta = r.meta
-	return o
+	// Verification must not be skipped because the investigation deadline
+	// passed while the model was answering.
+	vctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	r.checkAnalysis(vctx, text)
+	return Outcome{Status: status, Result: text, Error: problem, Meta: r.meta}
 }
 
 // failed maps an error to a failed outcome with a message safe to show.
