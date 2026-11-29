@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -39,7 +40,9 @@ func TestLoadOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{":9999", "/tmp/x.db", 30 * time.Minute, true, slog.LevelDebug, 3 * time.Second, 7 << 20}
+	want := Default()
+	want.Addr, want.DatabasePath, want.SessionTTL, want.CookieSecure = ":9999", "/tmp/x.db", 30*time.Minute, true
+	want.LogLevel, want.ShutdownTimeout, want.MaxUploadBytes = slog.LevelDebug, 3*time.Second, 7<<20
 	if cfg != want {
 		t.Fatalf("got %+v, want %+v", cfg, want)
 	}
@@ -101,5 +104,97 @@ func TestLoadDotEnvRejectsGarbage(t *testing.T) {
 	os.WriteFile(path, []byte("NOT A PAIR\n"), 0o600)
 	if err := LoadDotEnv(path); err == nil {
 		t.Fatal("expected a parse error")
+	}
+}
+
+func TestAIDefaults(t *testing.T) {
+	cfg, err := Load(lookupFrom(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ai := cfg.AI
+	if ai.Provider != ProviderAnthropic || ai.Model != "claude-opus-5-5" || ai.MaxToolCalls != 8 ||
+		ai.MaxTokens != 16000 || ai.Effort != "high" || ai.Timeout != 5*time.Minute || ai.APIKey != "" {
+		t.Fatalf("AI defaults: %+v", ai)
+	}
+	if ai.Enabled() {
+		t.Error("AI enabled without an API key")
+	}
+}
+
+func TestAIOverrides(t *testing.T) {
+	cfg, err := Load(lookupFrom(map[string]string{
+		"LOGSENSE_ANTHROPIC_API_KEY": " sk-ant-test-123 ",
+		"LOGSENSE_AI_MODEL":          "claude-sonnet-5-5",
+		"LOGSENSE_AI_MAX_TOOL_CALLS": "12",
+		"LOGSENSE_AI_MAX_TOKENS":     "8000",
+		"LOGSENSE_AI_EFFORT":         "Medium",
+		"LOGSENSE_AI_TIMEOUT":        "90s",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := AIConfig{Provider: ProviderAnthropic, APIKey: "sk-ant-test-123", Model: "claude-sonnet-5-5",
+		MaxToolCalls: 12, MaxTokens: 8000, Effort: "medium", Timeout: 90 * time.Second}
+	if cfg.AI != want {
+		t.Fatalf("got %+v, want %+v", cfg.AI, want)
+	}
+	if !cfg.AI.Enabled() {
+		t.Error("AI not enabled with a key")
+	}
+	demo, err := Load(lookupFrom(map[string]string{"LOGSENSE_AI_PROVIDER": "demo"}))
+	if err != nil || !demo.AI.Enabled() || demo.AI.Provider != ProviderDemo {
+		t.Fatalf("demo provider: %+v %v", demo.AI, err)
+	}
+}
+
+func TestAIRejectsInvalidValues(t *testing.T) {
+	cases := map[string]string{
+		"LOGSENSE_AI_PROVIDER":       "openai",
+		"LOGSENSE_AI_MODEL":          "claude opus; rm -rf",
+		"LOGSENSE_AI_MAX_TOOL_CALLS": "0",
+		"LOGSENSE_AI_MAX_TOKENS":     "100",
+		"LOGSENSE_AI_EFFORT":         "extreme",
+		"LOGSENSE_AI_TIMEOUT":        "1s",
+	}
+	for key, value := range cases {
+		if _, err := Load(lookupFrom(map[string]string{key: value})); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s=%q: error %v", key, value, err)
+		}
+	}
+	for _, v := range []string{"26", "-3", "eight", "8.5"} {
+		if _, err := Load(lookupFrom(map[string]string{"LOGSENSE_AI_MAX_TOOL_CALLS": v})); err == nil {
+			t.Errorf("max tool calls %q accepted", v)
+		}
+	}
+	for _, v := range []string{"31m", "forever", "-5m"} {
+		if _, err := Load(lookupFrom(map[string]string{"LOGSENSE_AI_TIMEOUT": v})); err == nil {
+			t.Errorf("timeout %q accepted", v)
+		}
+	}
+}
+
+func TestAPIKeyNeverPrinted(t *testing.T) {
+	const key = "sk-ant-super-secret-value"
+	_, err := Load(lookupFrom(map[string]string{"LOGSENSE_ANTHROPIC_API_KEY": key + " with space"}))
+	if err == nil || strings.Contains(err.Error(), "super-secret") {
+		t.Fatalf("invalid key error leaks the value or is missing: %v", err)
+	}
+	cfg, err := Load(lookupFrom(map[string]string{"LOGSENSE_ANTHROPIC_API_KEY": key}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf strings.Builder
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	logger.Info("config", "cfg", cfg, "key", cfg.AI.APIKey)
+	json := slog.New(slog.NewJSONHandler(&buf, nil))
+	json.Info("config", "cfg", cfg)
+	for _, s := range []string{fmt.Sprint(cfg), fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg), fmt.Sprintf("%v", cfg.AI.APIKey), buf.String()} {
+		if strings.Contains(s, "super-secret") {
+			t.Fatalf("API key printed: %s", s)
+		}
+	}
+	if string(cfg.AI.APIKey) != key {
+		t.Fatal("explicit conversion must return the key")
 	}
 }
