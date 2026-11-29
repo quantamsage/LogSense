@@ -113,9 +113,9 @@
           {{range $d.Messages}}
           <tr>
             <td class="num">{{number .Count}}</td>
-            <td class="message"><span class="mono">{{truncate .Pattern 200}}</span>
+            <td class="msg-cell"><span class="mono">{{truncate .Pattern 200}}</span>
               <div class="hint">{{range $i, $s := .Services}}{{if $i}}, {{end}}{{$s}}{{end}}{{if not .LastSeen.IsZero}} · last {{logTime .LastSeen}}{{end}}</div>
-              {{if ne .Example .Pattern}}<div class="hint">e.g. {{truncate .Example 200}}</div>{{end}}</td>
+              {{- if ne .Example .Pattern}}<div class="hint">e.g. {{truncate .Example 200}}</div>{{end}}</td>
           </tr>
           {{end}}
         </tbody>

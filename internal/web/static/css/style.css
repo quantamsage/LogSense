@@ -224,3 +224,12 @@ pre.raw {
   .grid-2 { grid-template-columns: 1fr; }
   .chart-box { height: 220px; }
 }
+
+/* Grid and flex children may shrink below their content (wide tables and
+   charts scroll inside their own box instead of widening the page). */
+.content, .card, .grid-2 > *, .chart-box { min-width: 0; }
+.msg-cell { overflow-wrap: anywhere; }
+.msg-cell .hint { margin-top: 2px; }
+@media (max-width: 760px) {
+  .nav { flex-wrap: wrap; }
+}
