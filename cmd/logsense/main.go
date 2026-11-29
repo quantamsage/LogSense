@@ -11,11 +11,14 @@ import (
 	"syscall"
 	"time"
 
+	"logsense/internal/ai"
 	"logsense/internal/auth"
 	"logsense/internal/config"
 	"logsense/internal/database"
 	"logsense/internal/ingest"
+	"logsense/internal/investigation"
 	"logsense/internal/logstore"
+	"logsense/internal/tools"
 	"logsense/internal/web"
 )
 
@@ -68,10 +71,22 @@ func run() error {
 	}
 	ingester := ingest.NewIngester(logs, ingest.Options{MaxBytes: cfg.MaxUploadBytes})
 
+	invStore := investigation.NewSQLStore(db)
+	if n, err := invStore.MarkInterrupted(ctx, time.Now()); err != nil {
+		return fmt.Errorf("recover interrupted investigations: %w", err)
+	} else if n > 0 {
+		logger.Warn("marked investigations interrupted by the last shutdown as failed", "count", n)
+	}
+	investigations, err := newInvestigations(cfg.AI, logs, invStore, logger)
+	if err != nil {
+		return err
+	}
+
 	server, err := web.New(web.Options{
 		Auth:           authService,
 		Logs:           logs,
 		Ingester:       ingester,
+		Investigations: investigations,
 		Logger:         logger,
 		CookieSecure:   cfg.CookieSecure,
 		MaxUploadBytes: cfg.MaxUploadBytes,
@@ -85,8 +100,17 @@ func run() error {
 		return err
 	}
 	logger.Info("listening", "addr", "http://"+ln.Addr().String())
-	if err := web.Serve(ctx, web.NewHTTPServer(server.Handler(), logger), ln, cfg.ShutdownTimeout, logger); err != nil {
-		return err
+	serveErr := web.Serve(ctx, web.NewHTTPServer(server.Handler(), logger), ln, cfg.ShutdownTimeout, logger)
+	// Running investigations are cancelled and recorded as failed before the
+	// database closes; anything still running after the grace period is
+	// marked interrupted at the next start.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancel()
+	if err := investigations.Shutdown(shutdownCtx); err != nil {
+		logger.Warn("investigations still running at shutdown", "err", err)
+	}
+	if serveErr != nil {
+		return serveErr
 	}
 	logger.Info("stopped")
 	return nil
@@ -108,4 +132,36 @@ func cleanExpiredSessions(ctx context.Context, svc *auth.Service, logger *slog.L
 		case <-ticker.C:
 		}
 	}
+}
+
+// newInvestigations builds the investigation service. Without an API key
+// (and without the dev-only demo provider) it has no engine, and the
+// investigation pages say AI is not configured.
+func newInvestigations(cfg config.AIConfig, logs *logstore.Store, store *investigation.SQLStore, logger *slog.Logger) (*investigation.Service, error) {
+	var provider ai.Provider
+	switch {
+	case cfg.Provider == config.ProviderDemo:
+		provider = ai.Demo{}
+		logger.Warn("AI investigations use the development demo provider: answers are templated, not AI analysis")
+	case cfg.APIKey != "":
+		p, err := ai.NewAnthropic(ai.AnthropicConfig{
+			APIKey: string(cfg.APIKey), Model: cfg.Model, MaxTokens: cfg.MaxTokens, Effort: cfg.Effort,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("AI provider: %w", err)
+		}
+		provider = p
+	}
+	var engine *investigation.Engine
+	if provider != nil {
+		engine = investigation.NewEngine(provider, tools.New(logs, logger), investigation.EngineConfig{
+			MaxToolCalls: cfg.MaxToolCalls, Logger: logger,
+		})
+		logger.Info("AI investigations enabled", "model", engine.ModelName(), "max_tool_calls", cfg.MaxToolCalls, "timeout", cfg.Timeout)
+	} else {
+		logger.Info("AI investigations disabled: LOGSENSE_ANTHROPIC_API_KEY is not set")
+	}
+	return investigation.NewService(investigation.ServiceOptions{
+		Engine: engine, Store: store, Timeout: cfg.Timeout, Logger: logger,
+	}), nil
 }
