@@ -1,51 +1,165 @@
 {{define "content"}}
+{{$d := .Data}}
 <header class="page-header">
   <div>
     <h1>Dashboard</h1>
-    <p class="muted">Overview of your uploaded logs.</p>
+    <p class="muted">Overview of your application activity, from your stored logs.</p>
   </div>
   <a class="btn btn-primary" href="/uploads/new">Upload logs</a>
 </header>
 
-{{if .Data.Counts.Uploads}}
-<div class="stats">
-  <div class="stat"><div class="stat-label">Uploads</div><div class="stat-value">{{number .Data.Counts.Uploads}}</div></div>
-  <div class="stat"><div class="stat-label">Log records stored</div><div class="stat-value">{{number .Data.Counts.Records}}</div></div>
-  <div class="stat"><div class="stat-label">Records that failed to parse</div><div class="stat-value">{{number .Data.Counts.FailedRecords}}</div></div>
-</div>
-
-<section class="card">
-  <h2>Recent uploads</h2>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>File</th><th>Status</th><th class="num">Stored</th><th class="num">Failed</th><th>Uploaded</th></tr></thead>
-      <tbody>
-        {{range .Data.RecentUploads}}
-        <tr>
-          <td><a href="/uploads/{{.ID}}">{{.Filename}}</a></td>
-          <td><span class="status status-{{.Status}}">{{statusLabel .Status}}</span></td>
-          <td class="num">{{number .SuccessfulRecords}}</td>
-          <td class="num">{{number .FailedRecords}}</td>
-          <td class="muted">{{formatTime .UploadedAt}}</td>
-        </tr>
-        {{end}}
-      </tbody>
-    </table>
-  </div>
-</section>
-{{else}}
+{{if not $d.HasData}}
 <section class="card empty-state">
   <h2>No log data yet</h2>
   <p class="muted">Upload a JSON or plain-text log file to start exploring your application's activity.</p>
   <a class="btn btn-primary" href="/uploads/new">Upload logs</a>
 </section>
+{{else}}
+
+{{if $d.Caption}}
+<form method="get" action="/" class="card filters range-form" aria-label="Time range">
+  <div class="range-row">
+    <label>Time range
+      <select name="range">
+        {{range $d.Presets}}<option value="{{.Value}}" {{if eq .Value $d.Range}}selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </label>
+    <label>From (UTC)
+      <input type="datetime-local" name="start" value="{{$d.StartInput}}" step="1">
+    </label>
+    <label>To (UTC, exclusive)
+      <input type="datetime-local" name="end" value="{{$d.EndInput}}" step="1">
+    </label>
+    <button type="submit" class="btn btn-primary">Apply</button>
+  </div>
+  <p class="hint">Showing {{$d.Caption}}. Presets count back from the newest entry ({{logTime $d.Anchor}}); the dates are used only when "Custom range" is selected.</p>
+</form>
 {{end}}
 
+{{range $d.Errors}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+
+<div class="stats">
+  <div class="stat"><div class="stat-label">Log entries</div><div class="stat-value">{{number $d.Levels.Total}}</div></div>
+  <div class="stat stat-sev stat-ERROR"><div class="stat-label">Errors</div><div class="stat-value">{{number $d.Levels.Errors}}</div>
+    {{if $d.Levels.Fatal}}<div class="hint">including {{number $d.Levels.Fatal}} fatal</div>{{end}}</div>
+  <div class="stat stat-sev stat-WARN"><div class="stat-label">Warnings</div><div class="stat-value">{{number $d.Levels.Warn}}</div></div>
+  <div class="stat stat-sev stat-INFO"><div class="stat-label">Info</div><div class="stat-value">{{number $d.Levels.Info}}</div></div>
+  <div class="stat stat-sev stat-DEBUG"><div class="stat-label">Debug</div><div class="stat-value">{{number $d.Levels.Debug}}</div>
+    {{if $d.Levels.Unknown}}<div class="hint">{{number $d.Levels.Unknown}} more without a level</div>{{end}}</div>
+</div>
+{{if $d.TimeLimited}}{{else}}{{if $d.Levels.Undated}}<p class="hint stats-note">{{number $d.Levels.Undated}} {{if eq $d.Levels.Undated 1}}entry has{{else}}entries have{{end}} no timestamp: counted above, not shown in the chart, and excluded whenever a time range is set.</p>{{end}}{{end}}
+
+{{with $d.ErrorChart}}
 <section class="card">
-  <h2>Account</h2>
-  <dl class="details">
-    <dt>Email</dt><dd>{{.User.Email}}</dd>
-    <dt>Member since</dt><dd>{{formatTime .User.CreatedAt}}</dd>
-  </dl>
+  <div class="results-head">
+    <h2>Errors over time</h2>
+    <a class="small" href="{{$d.ErrorsURL}}">Open in explorer →</a>
+  </div>
+  <figure class="chart">
+    <div class="chart-box"><canvas id="error-chart" role="img" aria-label="Bar chart of errors over time. {{$d.ErrorSummary}}"></canvas></div>
+    <figcaption class="hint">{{$d.ErrorSummary}} Select a bar to see its errors.</figcaption>
+  </figure>
+  <script type="application/json" id="error-chart-data">{{.}}</script>
+  {{if $d.ErrorBuckets}}
+  <details class="chart-table">
+    <summary>Show as table ({{len $d.ErrorBuckets}} {{$d.Interval}}{{if ne (len $d.ErrorBuckets) 1}}s{{end}} with errors)</summary>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{{$d.Interval}} (UTC)</th><th class="num">Errors</th></tr></thead>
+        <tbody>{{range $d.ErrorBuckets}}<tr><td><a href="{{.Link}}">{{.Label}}</a></td><td class="num">{{number .Count}}</td></tr>{{end}}</tbody>
+      </table>
+    </div>
+  </details>
+  {{end}}
 </section>
+{{end}}
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Most error-prone services</h2>
+    {{if $d.Services}}
+    <figure class="chart">
+      <div class="chart-box chart-box-sm"><canvas id="service-chart" role="img" aria-label="Bar chart of errors by service; the same figures are in the table below."></canvas></div>
+    </figure>
+    <script type="application/json" id="service-chart-data">{{$d.ServiceChart}}</script>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Service</th><th class="num">Errors</th><th class="num">Entries</th><th class="num">Error rate</th></tr></thead>
+        <tbody>
+          {{range $d.Services}}
+          <tr>
+            <td><a href="{{.Link}}">{{or .Service "(no service)"}}</a></td>
+            <td class="num">{{number .Errors}}</td>
+            <td class="num">{{number .Total}}</td>
+            <td class="num">{{percent .ErrorRate}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">No errors in this range.</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <h2>Most frequent error messages</h2>
+    {{if $d.Messages}}
+    <p class="hint">Grouped after replacing numbers, IDs, IPs and email addresses with placeholders.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="num">Count</th><th>Message</th></tr></thead>
+        <tbody>
+          {{range $d.Messages}}
+          <tr>
+            <td class="num">{{number .Count}}</td>
+            <td class="message"><span class="mono">{{truncate .Pattern 200}}</span>
+              <div class="hint">{{range $i, $s := .Services}}{{if $i}}, {{end}}{{$s}}{{end}}{{if not .LastSeen.IsZero}} · last {{logTime .LastSeen}}{{end}}</div>
+              {{if ne .Example .Pattern}}<div class="hint">e.g. {{truncate .Example 200}}</div>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">No errors in this range.</p>
+    {{end}}
+  </section>
+</div>
+
+<section class="card">
+  <div class="results-head">
+    <h2>Recent critical errors</h2>
+    <a class="small" href="{{$d.ErrorsURL}}">All errors →</a>
+  </div>
+  {{if $d.Recent}}
+  <div class="table-wrap">
+    <table class="log-table">
+      <thead><tr><th>Time (UTC)</th><th>Level</th><th>Service</th><th>Message</th></tr></thead>
+      <tbody>
+        {{range $d.Recent}}
+        <tr>
+          <td class="mono nowrap"><a href="/logs/{{.ID}}">{{logTime .Timestamp}}</a></td>
+          <td><span class="sev sev-{{.Level}}">{{.Level}}</span></td>
+          <td class="nowrap">{{or .Service "—"}}</td>
+          <td class="message"><a class="row-link" href="/logs/{{.ID}}">{{truncate .Message 200}}</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="muted">No ERROR or FATAL entries in this range.</p>
+  {{end}}
+</section>
+
+<p class="hint">{{number $d.Counts.Uploads}} uploads · {{number $d.Counts.FailedRecords}} records failed to parse · <a href="/uploads">upload history</a></p>
+{{end}}
+{{end}}
+
+{{define "scripts"}}
+{{if .Data.HasData}}{{if or .Data.ErrorChart .Data.ServiceChart}}
+<script src="/static/js/vendor/chart.umd.min.js"></script>
+<script src="/static/js/charts.js"></script>
+{{end}}{{end}}
 {{end}}

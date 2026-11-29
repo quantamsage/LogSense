@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"logsense/internal/auth"
-	"logsense/internal/logstore"
 )
 
 type authForm struct {
@@ -112,26 +111,4 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	s.clearSessionCookie(w)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
-}
-
-type dashboardData struct {
-	Counts        logstore.Counts
-	RecentUploads []logstore.Upload
-}
-
-func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
-	userID := userFrom(r.Context()).ID
-	counts, err := s.logs.UserCounts(r.Context(), userID)
-	if err != nil {
-		s.logger.Error("dashboard counts", "err", err)
-		s.renderError(w, r, http.StatusInternalServerError)
-		return
-	}
-	recent, err := s.logs.ListUploads(r.Context(), userID, 5)
-	if err != nil {
-		s.logger.Error("dashboard uploads", "err", err)
-		s.renderError(w, r, http.StatusInternalServerError)
-		return
-	}
-	s.render(w, r, http.StatusOK, "dashboard.html", "Dashboard", dashboardData{Counts: counts, RecentUploads: recent})
 }

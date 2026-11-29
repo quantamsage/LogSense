@@ -45,6 +45,7 @@ var templateFuncs = template.FuncMap{
 		return strings.ReplaceAll(s, "_", " ")
 	},
 	"truncate": truncate,
+	"percent":  percent,
 	"add":      func(a, b int) int { return a + b },
 	"sub":      func(a, b int) int { return a - b },
 }
