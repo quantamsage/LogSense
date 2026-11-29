@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -19,6 +20,7 @@ import (
 	"logsense/internal/auth"
 	"logsense/internal/database"
 	"logsense/internal/ingest"
+	"logsense/internal/investigation"
 	"logsense/internal/logstore"
 )
 
@@ -33,7 +35,11 @@ type testEnv struct {
 	logs *logstore.Store
 }
 
-func newEnv(t *testing.T) *testEnv {
+func newEnv(t *testing.T) *testEnv { return newEnvWith(t, nil) }
+
+// newEnvWith builds a test server; investigations, when non-nil, builds the
+// investigation service from the test database.
+func newEnvWith(t *testing.T, investigations func(*sql.DB, *logstore.Store) *investigation.Service) *testEnv {
 	t.Helper()
 	db, err := database.Open(context.Background(), filepath.Join(t.TempDir(), "web.db"))
 	if err != nil {
@@ -46,8 +52,13 @@ func newEnv(t *testing.T) *testEnv {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	logs := logstore.New(db)
+	var inv *investigation.Service
+	if investigations != nil {
+		inv = investigations(db, logs)
+	}
 	s, err := New(Options{
-		Auth: authSvc, Logs: logs, Logger: logger, MaxUploadBytes: testMaxUpload,
+		Investigations: inv,
+		Auth:           authSvc, Logs: logs, Logger: logger, MaxUploadBytes: testMaxUpload,
 		Ingester: ingest.NewIngester(logs, ingest.Options{MaxBytes: testMaxUpload, BatchSize: 50}),
 	})
 	if err != nil {
