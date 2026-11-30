@@ -2,7 +2,9 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 
 	"logsense/internal/auth"
 )
@@ -25,6 +27,18 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	email := r.PostFormValue("email")
 	next := safeRedirectTarget(r.PostFormValue("next"))
+	ip := clientIP(r)
+
+	// Throttled attempts are refused before the password is checked, with
+	// the same answer whether or not the account exists.
+	if blocked, wait := s.throttle.loginBlocked(email, ip); blocked {
+		s.logger.Warn("login throttled")
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		form := authForm{Email: email, Next: next, Errors: []string{
+			fmt.Sprintf("Too many failed login attempts. Try again in %d minute%s.", retryMinutes(wait), plural(retryMinutes(wait)))}}
+		s.render(w, r, http.StatusTooManyRequests, "login.html", "Log in", form)
+		return
+	}
 
 	user, err := s.auth.Authenticate(r.Context(), email, r.PostFormValue("password"))
 	if err != nil {
@@ -33,15 +47,24 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			s.renderError(w, r, http.StatusInternalServerError)
 			return
 		}
+		s.throttle.loginFailed(email, ip)
 		s.logger.Info("failed login attempt")
 		form := authForm{Email: email, Next: next, Errors: []string{err.Error()}}
 		s.render(w, r, http.StatusUnauthorized, "login.html", "Log in", form)
 		return
 	}
+	s.throttle.loginSucceeded(email, ip)
 	if !s.startSession(w, r, user) {
 		return
 	}
 	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }
 
 func (s *Server) handleRegisterPage(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +78,13 @@ func (s *Server) handleRegisterPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	email := r.PostFormValue("email")
 	password := r.PostFormValue("password")
+	ip := clientIP(r)
+	if blocked, wait := s.throttle.register.blocked(ip); blocked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		s.render(w, r, http.StatusTooManyRequests, "register.html", "Create account", authForm{Email: email,
+			Errors: []string{fmt.Sprintf("Too many accounts were created from your network. Try again in %d minutes.", retryMinutes(wait))}})
+		return
+	}
 
 	var problems []string
 	if password != r.PostFormValue("confirm_password") {
@@ -80,6 +110,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.throttle.register.add(ip)
 	s.logger.Info("user registered", "user_id", user.ID)
 	if !s.startSession(w, r, user) {
 		return

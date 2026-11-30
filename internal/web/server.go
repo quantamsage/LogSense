@@ -29,6 +29,7 @@ type Server struct {
 	pages          *pageSet
 	cookieSecure   bool
 	maxUploadBytes int64
+	throttle       *throttle
 }
 
 // Options configures a Server.
@@ -45,6 +46,8 @@ type Options struct {
 	Logger         *slog.Logger
 	CookieSecure   bool
 	MaxUploadBytes int64
+	// Now is the clock for login throttling (tests); default time.Now.
+	Now func() time.Time
 }
 
 // New builds a Server and parses all templates up front so template errors
@@ -64,6 +67,7 @@ func New(opts Options) (*Server, error) {
 		pages:          pages,
 		cookieSecure:   opts.CookieSecure,
 		maxUploadBytes: opts.MaxUploadBytes,
+		throttle:       newThrottle(opts.Now),
 	}, nil
 }
 
