@@ -85,6 +85,10 @@ type Request struct {
 	// DisableTools keeps the tool definitions in the request (the history may
 	// reference them) but forbids the model from calling any.
 	DisableTools bool
+	// OutputSchema, when set, constrains the final text to JSON matching this
+	// JSON Schema (structured output). Providers that cannot enforce it must
+	// still return JSON; callers validate the result either way.
+	OutputSchema json.RawMessage
 }
 
 // StopReason says why the model stopped.

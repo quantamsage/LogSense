@@ -275,3 +275,31 @@ func TestNewAnthropicRequiresKey(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestAnthropicStructuredOutput(t *testing.T) {
+	stub, a := newStub(t, ok(`{"id":"msg_3","type":"message","role":"assistant","model":"claude-opus-5-5",
+		"content":[{"type":"text","text":"{\"title\":\"x\"}"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`))
+	schema := json.RawMessage(`{"type":"object","additionalProperties":false,"required":["title"],"properties":{"title":{"type":"string"}}}`)
+	resp, err := a.Send(context.Background(), Request{System: "s", OutputSchema: schema,
+		Messages: []Message{{Role: RoleUser, Blocks: []Block{TextBlock("report")}}}})
+	if err != nil || resp.Text() != `{"title":"x"}` {
+		t.Fatalf("%q %v", resp.Text(), err)
+	}
+	var body struct {
+		OutputConfig struct {
+			Effort string
+			Format struct {
+				Type   string
+				Schema json.RawMessage
+			}
+		} `json:"output_config"`
+		Tools []any `json:"tools"`
+	}
+	if err := json.Unmarshal(stub.requests[0].body, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.OutputConfig.Effort != "high" || body.OutputConfig.Format.Type != "json_schema" ||
+		!strings.Contains(string(body.OutputConfig.Format.Schema), `"required":["title"]`) || body.Tools != nil {
+		t.Fatalf("body %s", stub.requests[0].body)
+	}
+}

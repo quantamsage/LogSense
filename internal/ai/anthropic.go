@@ -110,7 +110,15 @@ type wireToolChoice struct {
 }
 
 type wireOutputConfig struct {
-	Effort string `json:"effort,omitempty"`
+	Effort string      `json:"effort,omitempty"`
+	Format *wireFormat `json:"format,omitempty"`
+}
+
+// wireFormat requests structured output: the response text is JSON that
+// follows Schema.
+type wireFormat struct {
+	Type   string          `json:"type"`
+	Schema json.RawMessage `json:"schema"`
 }
 
 type wireResponse struct {
@@ -163,8 +171,11 @@ func (a *Anthropic) buildRequest(req Request) ([]byte, error) {
 		MaxTokens: a.cfg.MaxTokens,
 		System:    req.System,
 	}
-	if a.cfg.Effort != "" {
+	if a.cfg.Effort != "" || len(req.OutputSchema) > 0 {
 		w.OutputConfig = &wireOutputConfig{Effort: a.cfg.Effort}
+	}
+	if len(req.OutputSchema) > 0 {
+		w.OutputConfig.Format = &wireFormat{Type: "json_schema", Schema: req.OutputSchema}
 	}
 	if supportsDefaultFallbacks(a.cfg.Model) {
 		w.Fallbacks = "default"
