@@ -107,7 +107,7 @@ input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid 
 .alert-success { background: var(--success-bg); color: var(--success); border-color: #24513b; }
 
 @media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: static; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap; padding: 10px 12px; gap: 10px; }
   .nav { flex-direction: row; flex: 1; }
   .sidebar-footer { border-top: none; padding: 0; flex-direction: row; align-items: center; }
@@ -346,12 +346,15 @@ code.pattern { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywh
   .sidebar { flex-wrap: nowrap; }
   .nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; gap: 4px; min-width: 0; }
   .nav a { white-space: nowrap; flex: none; padding: 6px 9px; }
-  .brand { flex: none; }
+  .brand, .sidebar-footer { flex: none; }
   .page-header { flex-direction: column; align-items: stretch; }
   .page-header > .btn, .header-actions { align-self: flex-start; }
   h1 { font-size: 1.3rem; overflow-wrap: anywhere; }
   .inline-form .btn { flex: 1 1 100%; }
   .question, .report-list li, .plain-list li { overflow-wrap: anywhere; }
+  /* Keep log messages readable: the table scrolls inside .table-wrap
+     instead of squeezing the message column to a few characters. */
+  .log-table td.message { min-width: 16rem; }
 }
 /* Severity badges also carry a marker shape, so levels differ without colour. */
 .sev-WARN::before { content: "▲ "; font-size: .7em; }
