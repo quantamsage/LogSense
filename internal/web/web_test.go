@@ -19,6 +19,7 @@ import (
 
 	"logsense/internal/auth"
 	"logsense/internal/database"
+	"logsense/internal/incident"
 	"logsense/internal/ingest"
 	"logsense/internal/investigation"
 	"logsense/internal/logstore"
@@ -33,6 +34,19 @@ type testEnv struct {
 	srv  *httptest.Server
 	auth *auth.Service
 	logs *logstore.Store
+	db   *sql.DB
+	// server is the Server behind srv (for route-table tests).
+	server *Server
+}
+
+// envOptions configures a test server.
+type envOptions struct {
+	// investigations, when non-nil, builds the investigation service.
+	investigations func(*sql.DB, *logstore.Store) *investigation.Service
+	// reports, when non-nil, builds the report generator.
+	reports func(*sql.DB, *logstore.Store, *investigation.Service) *incident.Generator
+	// maxUpload overrides testMaxUpload.
+	maxUpload int64
 }
 
 func newEnv(t *testing.T) *testEnv { return newEnvWith(t, nil) }
@@ -41,6 +55,14 @@ func newEnv(t *testing.T) *testEnv { return newEnvWith(t, nil) }
 // investigation service from the test database.
 func newEnvWith(t *testing.T, investigations func(*sql.DB, *logstore.Store) *investigation.Service) *testEnv {
 	t.Helper()
+	return newEnvOpts(t, envOptions{investigations: investigations})
+}
+
+func newEnvOpts(t *testing.T, o envOptions) *testEnv {
+	t.Helper()
+	if o.maxUpload == 0 {
+		o.maxUpload = testMaxUpload
+	}
 	db, err := database.Open(context.Background(), filepath.Join(t.TempDir(), "web.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -53,20 +75,24 @@ func newEnvWith(t *testing.T, investigations func(*sql.DB, *logstore.Store) *inv
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	logs := logstore.New(db)
 	var inv *investigation.Service
-	if investigations != nil {
-		inv = investigations(db, logs)
+	if o.investigations != nil {
+		inv = o.investigations(db, logs)
+	}
+	var reports *incident.Generator
+	if o.reports != nil {
+		reports = o.reports(db, logs, inv)
 	}
 	s, err := New(Options{
-		Investigations: inv,
-		Auth:           authSvc, Logs: logs, Logger: logger, MaxUploadBytes: testMaxUpload,
-		Ingester: ingest.NewIngester(logs, ingest.Options{MaxBytes: testMaxUpload, BatchSize: 50}),
+		Investigations: inv, Reports: reports,
+		Auth: authSvc, Logs: logs, Logger: logger, MaxUploadBytes: o.maxUpload,
+		Ingester: ingest.NewIngester(logs, ingest.Options{MaxBytes: o.maxUpload, BatchSize: 50}),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	return &testEnv{srv: srv, auth: authSvc, logs: logs}
+	return &testEnv{srv: srv, auth: authSvc, logs: logs, db: db, server: s}
 }
 
 // client returns a browser-like client: cookie jar, no automatic redirects.

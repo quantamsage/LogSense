@@ -15,6 +15,7 @@ import (
 	"logsense/internal/auth"
 	"logsense/internal/config"
 	"logsense/internal/database"
+	"logsense/internal/incident"
 	"logsense/internal/ingest"
 	"logsense/internal/investigation"
 	"logsense/internal/logstore"
@@ -77,16 +78,22 @@ func run() error {
 	} else if n > 0 {
 		logger.Warn("marked investigations interrupted by the last shutdown as failed", "count", n)
 	}
-	investigations, err := newInvestigations(cfg.AI, logs, invStore, logger)
+	provider, err := newProvider(cfg.AI, logger)
 	if err != nil {
 		return err
 	}
+	investigations := newInvestigations(cfg.AI, provider, logs, invStore, logger)
+	reports := incident.NewGenerator(incident.GeneratorOptions{
+		Provider: provider, Investigations: investigations, Logs: logs, Store: incident.NewStore(db),
+		Timeout: cfg.AI.Timeout, Logger: logger,
+	})
 
 	server, err := web.New(web.Options{
 		Auth:           authService,
 		Logs:           logs,
 		Ingester:       ingester,
 		Investigations: investigations,
+		Reports:        reports,
 		Logger:         logger,
 		CookieSecure:   cfg.CookieSecure,
 		MaxUploadBytes: cfg.MaxUploadBytes,
@@ -134,15 +141,14 @@ func cleanExpiredSessions(ctx context.Context, svc *auth.Service, logger *slog.L
 	}
 }
 
-// newInvestigations builds the investigation service. Without an API key
-// (and without the dev-only demo provider) it has no engine, and the
-// investigation pages say AI is not configured.
-func newInvestigations(cfg config.AIConfig, logs *logstore.Store, store *investigation.SQLStore, logger *slog.Logger) (*investigation.Service, error) {
-	var provider ai.Provider
+// newProvider returns the configured AI provider, or nil without an API key
+// (and without the dev-only demo provider): investigation and report pages
+// then say AI is not configured.
+func newProvider(cfg config.AIConfig, logger *slog.Logger) (ai.Provider, error) {
 	switch {
 	case cfg.Provider == config.ProviderDemo:
-		provider = ai.Demo{}
-		logger.Warn("AI investigations use the development demo provider: answers are templated, not AI analysis")
+		logger.Warn("AI uses the development demo provider: answers and reports are templated, not AI analysis")
+		return ai.Demo{}, nil
 	case cfg.APIKey != "":
 		p, err := ai.NewAnthropic(ai.AnthropicConfig{
 			APIKey: string(cfg.APIKey), Model: cfg.Model, MaxTokens: cfg.MaxTokens, Effort: cfg.Effort,
@@ -150,8 +156,14 @@ func newInvestigations(cfg config.AIConfig, logs *logstore.Store, store *investi
 		if err != nil {
 			return nil, fmt.Errorf("AI provider: %w", err)
 		}
-		provider = p
+		return p, nil
 	}
+	return nil, nil
+}
+
+// newInvestigations builds the investigation service. With a nil provider it
+// has no engine.
+func newInvestigations(cfg config.AIConfig, provider ai.Provider, logs *logstore.Store, store *investigation.SQLStore, logger *slog.Logger) *investigation.Service {
 	var engine *investigation.Engine
 	if provider != nil {
 		engine = investigation.NewEngine(provider, tools.New(logs, logger), investigation.EngineConfig{
@@ -163,5 +175,5 @@ func newInvestigations(cfg config.AIConfig, logs *logstore.Store, store *investi
 	}
 	return investigation.NewService(investigation.ServiceOptions{
 		Engine: engine, Store: store, Timeout: cfg.Timeout, Logger: logger,
-	}), nil
+	})
 }

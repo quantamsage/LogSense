@@ -312,3 +312,23 @@ pre.small-pre { font-size: .78rem; max-height: 320px; }
 .claim-list { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
 .claim-list li { overflow-wrap: anywhere; }
 .claim-text { font-family: var(--mono); font-size: .82rem; }
+
+/* Incident reports */
+.header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.inline-form .hint { flex: 1 1 260px; }
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain-list li { padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.plain-list li:last-child { border-bottom: none; }
+.report-list { margin: 0 0 12px; padding-left: 18px; }
+.report-list li { margin: 4px 0; overflow-wrap: anywhere; }
+.report-warnings { border-color: #5c4a22; }
+.report-warnings ul { margin: 8px 0 0; padding-left: 18px; }
+.report .analysis-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.remediation { margin: 0; padding-left: 22px; }
+.remediation li { margin: 6px 0; overflow-wrap: anywhere; }
+code.pattern { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; }
+.text-warn { color: var(--sev-warn); }
+.priority-immediate { color: var(--danger); border-color: #5a2a31; }
+.priority-short_term { color: var(--sev-warn); border-color: #5c4a22; }
+.priority-long_term { color: var(--muted); }

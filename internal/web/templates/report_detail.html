@@ -1,0 +1,125 @@
+{{define "segments"}}{{range .}}{{if .Level}}<span class="level level-{{.Level}}">{{.LevelName}}</span>{{else if .LogID}}{{if eq .Status "verified"}}<a class="cite" href="/logs/{{.LogID}}">log {{.LogID}}</a>{{else}}<span class="cite cite-unknown" title="Not part of this report's verified evidence, or no longer in your logs">log {{.LogID}} (unknown)</span>{{end}}{{else}}{{.Text}}{{end}}{{end}}{{end}}
+
+{{define "content"}}
+{{$st := .Data.R}}
+{{$r := $st.Report}}
+<header class="page-header">
+  <div>
+    <p class="small"><a href="/reports">← Incident reports</a> · <a href="/investigations/{{$st.InvestigationID}}">Investigation #{{$st.InvestigationID}}</a></p>
+    <h1>{{$r.Title}}</h1>
+    <p class="muted small">Report #{{$st.ID}} · generated {{formatTime $st.CreatedAt}} · {{$st.Model}} · from “{{truncate $st.Question 160}}”</p>
+  </div>
+  <div class="header-actions">
+    <a class="btn" href="/reports/{{$st.ID}}/report.md">Download Markdown</a>
+    <a class="btn btn-ghost" href="/reports/{{$st.ID}}/report.json">JSON</a>
+  </div>
+</header>
+
+{{if $st.Warnings}}
+<section class="card report-warnings" aria-label="Validation warnings">
+  <h2>Validation warnings</h2>
+  <p class="muted small">The server checked this AI-written report against the investigation's evidence and changed or flagged the following. Everything else below passed those checks; checks cannot prove that a description of an entry is correct.</p>
+  <ul>{{range $st.Warnings}}<li>{{.}}</li>{{end}}</ul>
+</section>
+{{end}}
+
+<article class="report">
+<section class="card">
+  <div class="results-head">
+    <h2>Executive summary</h2>
+    <span class="tag confidence confidence-{{$r.Confidence}}">confidence: {{$r.Confidence}}</span>
+  </div>
+  <p class="analysis-body">{{template "segments" .Data.Summary}}</p>
+</section>
+
+<div class="grid-2">
+<section class="card">
+  <h2>Affected services</h2>
+  {{if $r.AffectedServices}}
+  <ul class="plain-list">{{range $r.AffectedServices}}<li><a href="/logs?service={{.Name}}"><strong>{{.Name}}</strong></a> <span class="muted">{{.Impact}}</span></li>{{end}}</ul>
+  {{else}}<p class="muted">No affected services could be confirmed from the evidence.</p>{{end}}
+</section>
+<section class="card">
+  <h2>Incident time period</h2>
+  {{if $r.TimePeriod.Start}}
+  <p class="mono">{{$r.TimePeriod.Start}}<br>→ {{$r.TimePeriod.End}}</p>
+  {{with .Data.PeriodURL}}<p class="small"><a href="{{.}}">Open the errors of this period in the explorer</a></p>{{end}}
+  {{else}}<p class="muted">No time period could be confirmed from the evidence.</p>{{end}}
+  {{with .Data.Period}}<p class="muted">{{template "segments" .}}</p>{{end}}
+</section>
+</div>
+
+<section class="card">
+  <h2>Relevant log evidence</h2>
+  {{if .Data.Deleted}}<p class="alert alert-warn">{{.Data.Deleted}} evidence entr{{if eq .Data.Deleted 1}}y no longer exists{{else}}ies no longer exist{{end}} because {{if eq .Data.Deleted 1}}its upload was{{else}}their uploads were{{end}} deleted. The report keeps the description; the entry is shown as unknown.</p>{{end}}
+  {{if .Data.Evidence}}
+  <div class="table-wrap">
+    <table class="log-table">
+      <thead><tr><th>Log</th><th>Time (UTC)</th><th>Level</th><th>Service</th><th>What it shows</th></tr></thead>
+      <tbody>
+        {{range .Data.Evidence}}
+        <tr>
+          <td class="nowrap">{{if .Exists}}<a class="cite" href="/logs/{{.LogID}}">log {{.LogID}}</a>{{else}}<span class="cite cite-unknown" title="This entry no longer exists">log {{.LogID}} (unknown)</span>{{end}}</td>
+          <td class="mono nowrap">{{if .Exists}}{{logTime .Entry.Timestamp}}{{else}}—{{end}}</td>
+          <td>{{if .Entry.Level}}<span class="sev sev-{{.Entry.Level}}">{{.Entry.Level}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+          <td>{{or .Entry.Service "—"}}</td>
+          <td class="message">{{.Description}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="muted">The report cites no verified log entries.</p>{{end}}
+</section>
+
+<section class="card">
+  <h2>Error patterns</h2>
+  {{if $r.ErrorPatterns}}
+  <ul class="plain-list">{{range $r.ErrorPatterns}}<li><code class="pattern">{{.Pattern}}</code>{{range .Services}} <span class="tag">{{.}}</span>{{end}}<br><span class="muted">{{.Description}}</span></li>{{end}}</ul>
+  {{else}}<p class="muted">No recurring error patterns were identified.</p>{{end}}
+</section>
+
+<section class="card">
+  <div class="results-head">
+    <h2>Likely root cause</h2>
+    <span class="level level-{{$r.RootCause.EvidenceLevel}}">{{levelName $r.RootCause.EvidenceLevel}}</span>
+  </div>
+  <p class="analysis-body"><strong>{{template "segments" .Data.Root}}</strong></p>
+  {{with .Data.Reason}}<p class="analysis-body">{{template "segments" .}}</p>{{end}}
+  {{if .Data.RootIDs}}<p class="small">Supporting entries: {{range $i, $e := .Data.RootIDs}}{{if $i}}, {{end}}{{if .Exists}}<a class="cite" href="/logs/{{.LogID}}">log {{.LogID}}</a>{{else}}<span class="cite cite-unknown">log {{.LogID}} (unknown)</span>{{end}}{{end}}</p>{{end}}
+</section>
+
+<div class="grid-2">
+<section class="card">
+  <h2>Operational impact</h2>
+  <p class="analysis-body">{{template "segments" .Data.Ops}}</p>
+</section>
+<section class="card">
+  <h2>Business impact</h2>
+  <p class="analysis-body">{{template "segments" .Data.Business}}</p>
+</section>
+</div>
+
+<section class="card">
+  <h2>Recommended remediation</h2>
+  {{if $r.Remediation}}
+  <ol class="remediation">{{range $r.Remediation}}<li><span class="tag priority-{{.Priority}}">{{priorityName .Priority}}</span> {{.Step}}</li>{{end}}</ol>
+  {{else}}<p class="muted">No remediation steps were given.</p>{{end}}
+</section>
+</article>
+
+<section class="card">
+  <h2>Regenerate</h2>
+  {{if not .Data.Enabled}}
+  <p class="muted">AI is not configured on this server, so reports cannot be regenerated.</p>
+  {{else if .Data.CanRegenerate}}
+  <form method="post" action="/investigations/{{$st.InvestigationID}}/reports" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn">Regenerate from the investigation</button>
+    <span class="hint">Writes a new report; this one is kept. {{.Data.Remaining}} more allowed for this investigation.</span>
+  </form>
+  {{else}}
+  <p class="muted">This investigation has reached its limit of reports.</p>
+  {{end}}
+</section>
+{{end}}

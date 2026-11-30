@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"logsense/internal/auth"
+	"logsense/internal/incident"
 	"logsense/internal/ingest"
 	"logsense/internal/investigation"
 	"logsense/internal/logstore"
@@ -23,6 +24,7 @@ type Server struct {
 	logs           *logstore.Store
 	ingester       *ingest.Ingester
 	investigations *investigation.Service
+	reports        *incident.Generator
 	logger         *slog.Logger
 	pages          *pageSet
 	cookieSecure   bool
@@ -37,6 +39,9 @@ type Options struct {
 	// Investigations may be nil (or have no engine): the investigation pages
 	// then say AI is not configured.
 	Investigations *investigation.Service
+	// Reports may be nil (or disabled): report pages then say AI is not
+	// configured.
+	Reports        *incident.Generator
 	Logger         *slog.Logger
 	CookieSecure   bool
 	MaxUploadBytes int64
@@ -54,6 +59,7 @@ func New(opts Options) (*Server, error) {
 		logs:           opts.Logs,
 		ingester:       opts.Ingester,
 		investigations: opts.Investigations,
+		reports:        opts.Reports,
 		logger:         opts.Logger,
 		pages:          pages,
 		cookieSecure:   opts.CookieSecure,
@@ -87,6 +93,11 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /investigations/{id}", s.requireUser(http.HandlerFunc(s.handleInvestigationDetail)))
 	mux.Handle("GET /investigations/{id}/status", s.requireUser(http.HandlerFunc(s.handleInvestigationStatus)))
 	mux.Handle("POST /investigations/{id}/follow-ups", s.requireUser(http.HandlerFunc(s.handleFollowUp)))
+	mux.Handle("POST /investigations/{id}/reports", s.requireUser(http.HandlerFunc(s.handleGenerateReport)))
+	mux.Handle("GET /reports", s.requireUser(http.HandlerFunc(s.handleReportList)))
+	mux.Handle("GET /reports/{id}", s.requireUser(http.HandlerFunc(s.handleReportDetail)))
+	mux.Handle("GET /reports/{id}/report.md", s.requireUser(http.HandlerFunc(s.handleReportMarkdown)))
+	mux.Handle("GET /reports/{id}/report.json", s.requireUser(http.HandlerFunc(s.handleReportJSON)))
 
 	// Anything unmatched gets the HTML 404 page.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { s.renderError(w, r, http.StatusNotFound) })

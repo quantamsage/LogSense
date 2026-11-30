@@ -1,3 +1,8 @@
+{{define "pager"}}{{if or .PrevURL .NextURL}}<nav class="pagination" aria-label="Pages">
+  {{with .PrevURL}}<a class="btn btn-sm" href="{{.}}" rel="prev">Previous</a>{{end}}
+  <span class="muted small">Page {{.Page}}</span>
+  {{with .NextURL}}<a class="btn btn-sm" href="{{.}}" rel="next">Next</a>{{end}}
+</nav>{{end}}{{end}}
 {{define "layout"}}<!doctype html>
 <html lang="en">
 <head>
@@ -19,6 +24,7 @@
         <a href="/uploads" {{if or (eq .Nav "uploads.html") (eq .Nav "upload_detail.html")}}class="active" aria-current="page"{{end}}>Upload history</a>
         <a href="/investigate" {{if eq .Nav "investigate.html"}}class="active" aria-current="page"{{end}}>AI investigation</a>
         <a href="/investigations" {{if or (eq .Nav "investigations.html") (eq .Nav "investigation_detail.html")}}class="active" aria-current="page"{{end}}>Investigation history</a>
+        <a href="/reports" {{if or (eq .Nav "reports.html") (eq .Nav "report_detail.html")}}class="active" aria-current="page"{{end}}>Incident reports</a>
       </nav>
       <div class="sidebar-footer">
         <span class="user-email" title="{{.User.Email}}">{{.User.Email}}</span>

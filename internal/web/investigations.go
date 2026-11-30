@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"logsense/internal/incident"
 	"logsense/internal/investigation"
 )
 
@@ -182,6 +183,8 @@ type renderedCall struct {
 type evidenceRow struct {
 	investigation.EvidenceEntry
 	Cited bool
+	// Deleted: the entry no longer exists (its upload was deleted).
+	Deleted bool
 }
 
 // evidenceGroup is the entries one tool call returned.
@@ -223,13 +226,30 @@ type investigationDetail struct {
 	Suggestions   []string
 	FollowUpDraft string
 	FollowUpError string
+	// Incident reports of this investigation.
+	Reports          []incident.Stored
+	ReportsEnabled   bool
+	CanReport        bool
+	HasCompletedTurn bool
+	ReportsRemaining int
+	ReportError      string
+	ReportTimeout    int
+	MaxReports       int
+}
+
+// detailState carries form state (a rejected follow-up, a failed report)
+// back to the investigation page.
+type detailState struct {
+	Draft         string
+	FollowUpError string
+	ReportError   string
 }
 
 func (s *Server) handleInvestigationDetail(w http.ResponseWriter, r *http.Request) {
-	s.renderDetail(w, r, http.StatusOK, "", "")
+	s.renderDetail(w, r, http.StatusOK, detailState{})
 }
 
-func (s *Server) renderDetail(w http.ResponseWriter, r *http.Request, status int, draft, problem string) {
+func (s *Server) renderDetail(w http.ResponseWriter, r *http.Request, status int, state detailState) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 || s.investigations == nil {
 		s.renderError(w, r, http.StatusNotFound)
@@ -260,19 +280,73 @@ func (s *Server) renderDetail(w http.ResponseWriter, r *http.Request, status int
 		TimeoutSeconds: int(s.investigations.Timeout().Seconds()),
 		Enabled:        s.aiEnabled(), MaxTurns: investigation.MaxTurns, MaxLength: investigation.MaxQuestionLength,
 		AtTurnLimit: len(turns) >= investigation.MaxTurns, Suggestions: followUpSuggestions,
-		FollowUpDraft: draft, FollowUpError: problem}
+		FollowUpDraft: state.Draft, FollowUpError: state.FollowUpError, ReportError: state.ReportError}
 	data.CanFollowUp = data.Enabled && !running && !data.AtTurnLimit
+	if s.reports != nil {
+		data.Reports, err = s.reports.Store().ForInvestigation(ctx, userID, id)
+		if err != nil {
+			s.logger.Error("investigation reports", "err", err)
+			s.renderError(w, r, http.StatusInternalServerError)
+			return
+		}
+		data.ReportTimeout = int(s.reports.Timeout().Seconds())
+	}
+	data.ReportsEnabled = s.reportsEnabled()
+	data.MaxReports = incident.MaxReportsPerInvestigation
+	data.ReportsRemaining = incident.MaxReportsPerInvestigation - len(data.Reports)
+	// Citations of entries whose upload was deleted are shown as unknown.
+	exists, err := s.existingCitations(r, userID, turns, calls)
+	if err != nil {
+		s.logger.Error("investigation citations", "err", err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
 	byTurn := callsByTurn(turns, calls)
 	for _, t := range turns {
-		data.Turns = append(data.Turns, buildTurnView(t, byTurn[t.ID]))
+		if t.Status == investigation.StatusCompleted && strings.TrimSpace(t.Result) != "" {
+			data.HasCompletedTurn = true
+		}
+		data.Turns = append(data.Turns, buildTurnView(t, byTurn[t.ID], exists))
 	}
+	data.CanReport = data.ReportsEnabled && !running && data.HasCompletedTurn && data.ReportsRemaining > 0
 	s.render(w, r, status, "investigation_detail.html", "Investigation #"+strconv.FormatInt(id, 10), data)
 }
 
-func buildTurnView(t investigation.Turn, calls []investigation.ToolCall) turnView {
+// existingCitations returns which log IDs cited or retrieved in the
+// investigation still exist for the user.
+func (s *Server) existingCitations(r *http.Request, userID int64, turns []investigation.Turn, calls []investigation.ToolCall) (map[int64]bool, error) {
+	var ids []int64
+	for _, t := range turns {
+		for _, c := range t.Meta.Citations {
+			ids = append(ids, c.LogID)
+		}
+	}
+	for _, c := range calls {
+		for _, e := range investigation.ExtractEvidence(c) {
+			ids = append(ids, e.ID)
+		}
+	}
+	entries, err := s.logs.EntriesByID(r.Context(), userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]bool, len(entries))
+	for id := range entries {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// buildTurnView prepares one turn for display. exists says which log IDs
+// still exist; a citation of a deleted entry is shown as unknown, whatever
+// its status was when the answer was checked. A nil exists skips the check.
+func buildTurnView(t investigation.Turn, calls []investigation.ToolCall, exists map[int64]bool) turnView {
 	v := turnView{Turn: t, Running: t.Status == investigation.StatusRunning}
 	statuses := map[int64]investigation.CitationStatus{}
 	for _, c := range t.Meta.Citations {
+		if exists != nil && !exists[c.LogID] {
+			c.Status = investigation.CitationUnknown
+		}
 		statuses[c.LogID] = c.Status
 		if c.Status == investigation.CitationVerified {
 			v.Verified = append(v.Verified, c)
@@ -291,7 +365,7 @@ func buildTurnView(t investigation.Turn, calls []investigation.ToolCall) turnVie
 			g := evidenceGroup{Seq: c.Seq, Label: st.Label}
 			for _, e := range rows {
 				_, isCited := statuses[e.ID]
-				g.Rows = append(g.Rows, evidenceRow{EvidenceEntry: e, Cited: isCited})
+				g.Rows = append(g.Rows, evidenceRow{EvidenceEntry: e, Cited: isCited, Deleted: exists != nil && !exists[e.ID]})
 				if isCited {
 					g.CitedRows++
 					cited[e.ID] = true
@@ -318,7 +392,7 @@ func (s *Server) handleFollowUp(w http.ResponseWriter, r *http.Request) {
 	}
 	question := questionFrom(r)
 	if !s.aiEnabled() {
-		s.renderDetail(w, r, http.StatusServiceUnavailable, question, "AI investigations are not configured on this server.")
+		s.renderDetail(w, r, http.StatusServiceUnavailable, detailState{Draft: question, FollowUpError: "AI investigations are not configured on this server."})
 		return
 	}
 	n, err := s.investigations.FollowUp(r.Context(), userFrom(r.Context()).ID, id, question)
@@ -334,7 +408,7 @@ func (s *Server) handleFollowUp(w http.ResponseWriter, r *http.Request) {
 		s.logger.Error("follow-up", "err", err)
 		s.renderError(w, r, status)
 	default:
-		s.renderDetail(w, r, status, question, msg)
+		s.renderDetail(w, r, status, detailState{Draft: question, FollowUpError: msg})
 	}
 }
 

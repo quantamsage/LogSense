@@ -63,7 +63,7 @@
       <ul class="evidence-list">
         {{range .Rows}}
         <li class="evidence-row{{if .Cited}} is-cited{{end}}">
-          <a class="cite" href="/logs/{{.ID}}">log {{.ID}}</a>
+          {{if .Deleted}}<span class="cite cite-unknown" title="This entry no longer exists: its upload was deleted">log {{.ID}} (unknown)</span>{{else}}<a class="cite" href="/logs/{{.ID}}">log {{.ID}}</a>{{end}}
           {{if .Level}}<span class="sev sev-{{.Level}}">{{.Level}}</span>{{end}}
           <span class="muted small nowrap">{{if .Timestamp}}{{.Timestamp}}{{else}}no timestamp{{end}}</span>
           {{with .Service}}<span class="tag">{{.}}</span>{{end}}
@@ -93,7 +93,7 @@
     <h3>Cited log entries</h3>
     <ul class="cite-list">
       {{range .Verified}}<li><a href="/logs/{{.LogID}}">log {{.LogID}}</a> <span class="tag text-ok">verified</span></li>{{end}}
-      {{range .Flagged}}<li>{{if eq .Status "unknown"}}log {{.LogID}} <span class="tag text-error">unknown: does not exist in your logs</span>{{else}}<a href="/logs/{{.LogID}}">log {{.LogID}}</a> <span class="tag">not retrieved by any tool</span>{{end}}</li>{{end}}
+      {{range .Flagged}}<li>{{if eq .Status "unknown"}}log {{.LogID}} <span class="tag text-error">unknown: not in your logs (never existed, or its upload was deleted)</span>{{else}}<a href="/logs/{{.LogID}}">log {{.LogID}}</a> <span class="tag">not retrieved by any tool</span>{{end}}</li>{{end}}
     </ul>
   </section>
   {{end}}
@@ -125,6 +125,34 @@
 </article>
 {{end}}
 </div>
+
+<section class="card" id="reports">
+  <div class="results-head">
+    <h2>Incident reports</h2>
+    {{if .Data.Reports}}<span class="muted small">{{len .Data.Reports}} of {{.Data.MaxReports}}</span>{{end}}
+  </div>
+  {{with .Data.ReportError}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{if .Data.Reports}}
+  <ul class="report-list">
+    {{range .Data.Reports}}<li><a href="/reports/{{.ID}}">{{.Title}}</a> <span class="muted small">{{formatTime .CreatedAt}}{{if .Warnings}} · {{len .Warnings}} validation warning{{if ne (len .Warnings) 1}}s{{end}}{{end}}</span></li>{{end}}
+  </ul>
+  {{end}}
+  {{if not .Data.ReportsEnabled}}
+  <p class="muted">AI is not configured on this server, so incident reports cannot be generated. Set <code>LOGSENSE_ANTHROPIC_API_KEY</code> and restart.</p>
+  {{else if .Data.Running}}
+  <p class="muted">A report can be generated once the current answer has finished.</p>
+  {{else if not .Data.HasCompletedTurn}}
+  <p class="muted">Reports are written from completed answers; this investigation has none yet.</p>
+  {{else if le .Data.ReportsRemaining 0}}
+  <p class="muted">This investigation has reached its limit of {{.Data.MaxReports}} reports.</p>
+  {{else}}
+  <form method="post" action="/investigations/{{$inv.ID}}/reports" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn btn-primary">{{if .Data.Reports}}Regenerate incident report{{else}}Generate incident report{{end}}</button>
+    <span class="hint">The AI writes a structured report from the analyses and evidence above (no new log access); the server then checks every log ID, service and time against that evidence. This can take up to {{.Data.ReportTimeout}} seconds. {{.Data.ReportsRemaining}} of {{.Data.MaxReports}} left.</span>
+  </form>
+  {{end}}
+</section>
 
 <section class="card form-card followup" id="follow-up">
   <h2>Ask a follow-up</h2>

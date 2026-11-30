@@ -1,0 +1,42 @@
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <h1>Incident reports</h1>
+    <p class="muted">Structured reports the AI wrote from your completed investigations, newest first. Each one was checked against the evidence its investigation retrieved.</p>
+  </div>
+  <a class="btn" href="/investigations">Investigation history</a>
+</header>
+
+{{if .Data.Reports}}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Report</th><th>Investigation</th><th>Root cause evidence</th><th>Confidence</th><th>Generated</th><th>Download</th></tr></thead>
+    <tbody>
+      {{range .Data.Reports}}
+      <tr>
+        <td class="msg-cell"><a href="/reports/{{.ID}}">{{truncate .Title 140}}</a>{{if .Warnings}} <span class="tag text-warn" title="The server changed or flagged parts of this report">{{len .Warnings}} warning{{if ne (len .Warnings) 1}}s{{end}}</span>{{end}}</td>
+        <td class="msg-cell"><a href="/investigations/{{.InvestigationID}}">#{{.InvestigationID}}</a> <span class="muted small">{{truncate .Question 80}}</span></td>
+        <td><span class="level level-{{.Report.RootCause.EvidenceLevel}}">{{levelName .Report.RootCause.EvidenceLevel}}</span></td>
+        <td><span class="tag confidence confidence-{{.Report.Confidence}}">{{.Report.Confidence}}</span></td>
+        <td class="muted nowrap">{{formatTime .CreatedAt}}</td>
+        <td class="nowrap"><a class="small" href="/reports/{{.ID}}/report.md">Markdown</a> · <a class="small" href="/reports/{{.ID}}/report.json">JSON</a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{template "pager" .Data}}
+{{else if gt .Data.Page 1}}
+<section class="card empty-state">
+  <h2>No more reports</h2>
+  <p class="muted">This page is past the end of your reports.</p>
+  <a class="btn" href="/reports">First page</a>
+</section>
+{{else}}
+<section class="card empty-state">
+  <h2>No incident reports yet</h2>
+  <p class="muted">{{if .Data.Enabled}}Open a completed investigation and choose <strong>Generate incident report</strong>.{{else}}AI is not configured on this server, so reports cannot be generated. Set <code>LOGSENSE_ANTHROPIC_API_KEY</code> and restart.{{end}}</p>
+  <a class="btn btn-primary" href="/investigations">Investigation history</a>
+</section>
+{{end}}
+{{end}}

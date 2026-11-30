@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"logsense/internal/auth"
+	"logsense/internal/incident"
 )
 
 //go:embed templates/*.html
@@ -44,11 +45,13 @@ var templateFuncs = template.FuncMap{
 	"statusLabel": func(s string) string {
 		return strings.ReplaceAll(s, "_", " ")
 	},
-	"truncate": truncate,
-	"percent":  percent,
-	"add":      func(a, b int) int { return a + b },
-	"sub":      func(a, b int) int { return a - b },
-	"int64":    func(n int) int64 { return int64(n) },
+	"truncate":     truncate,
+	"percent":      percent,
+	"add":          func(a, b int) int { return a + b },
+	"sub":          func(a, b int) int { return a - b },
+	"int64":        func(n int) int64 { return int64(n) },
+	"levelName":    incident.LevelName,
+	"priorityName": incident.PriorityName,
 }
 
 // truncate shortens s to at most n characters, adding an ellipsis.
