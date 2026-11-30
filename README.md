@@ -1,107 +1,244 @@
 # LogSense
 
-An AI-powered log analysis and troubleshooting platform. Upload application logs,
-explore and filter them, spot error patterns, and ask an AI assistant to
-investigate problems through controlled backend tools.
+An AI-powered log analysis and troubleshooting platform. Upload application
+logs, explore and filter them, follow error trends on a dashboard, ask an AI
+assistant to investigate problems through controlled backend tools, and turn
+an investigation into a structured, downloadable incident report.
 
-**Current status: Phase 5 — AI investigation and root cause analysis.** Users
-can register, log in, upload JSON and plain-text log files, search and filter
-their stored entries, follow error trends on a dashboard, and investigate
-problems with an AI assistant in a troubleshooting workspace. The assistant
-works through eight controlled, read-only backend tools that only ever see the
-signed-in user's data, shows each step as it runs, lists the evidence it
-retrieved, labels every conclusion with an evidence level, and answers
-follow-up questions in the same investigation. The server verifies cited log
-IDs and flags claims it cannot match to the retrieved logs. Incident reports
-come in the next phase.
+LogSense is a single Go binary with an embedded SQLite database, server-rendered
+HTML (`html/template`), a little vanilla JavaScript and Chart.js. It runs
+locally with no external services; the AI features need an Anthropic API key
+(or the development-only demo provider).
+
+## Features
+
+- **Log ingestion**: JSON (lines or arrays) and plain-text logs (application
+  lines, syslog, Apache/nginx access logs, logfmt, level-prefixed lines),
+  streamed in batches, with parse failures counted and listed per line.
+- **Upload history**: status and counts per file, paginated, with the first
+  records and parse errors of each upload; uploads can be **deleted** (with
+  their entries).
+- **Log explorer**: full-text search (FTS5 trigram), severity, service,
+  component, upload and time filters that combine, keyset pagination, and an
+  entry page with the raw line and surrounding events.
+- **Dashboard**: totals by level, errors over time, most error-prone services,
+  most frequent error patterns and recent critical errors, computed with SQL
+  aggregates for a chosen time range.
+- **AI investigations**: the model investigates with eight read-only,
+  user-scoped tools in a bounded loop; the workspace shows each step, the
+  evidence retrieved, an analysis with evidence levels and checked log
+  citations, and accepts follow-up questions. History is searchable and
+  paginated.
+- **Incident reports**: one click turns a completed investigation into a
+  structured report (title, executive summary, affected services, time
+  period, log evidence, error patterns, root cause with evidence level,
+  impact, remediation) that the server validates against the investigation's
+  evidence. View it, list it, download it as Markdown or JSON, regenerate it.
+- **Security**: bcrypt passwords, server-side sessions, CSRF on every POST,
+  login throttling, owner-only access everywhere, strict CSP, prompt-injection
+  framing of all log-derived text sent to the model.
+
+## Architecture
+
+```
+browser ──HTTP──▶ internal/web        routes (one table), middleware, handlers, templates
+                     │
+       ┌─────────────┼───────────────────┬──────────────────────┐
+       ▼             ▼                   ▼                      ▼
+ internal/auth  internal/ingest   internal/investigation   internal/incident
+ (users,        (parsers,         (bounded tool loop,      (report generation,
+  sessions)      streaming)        prompts, checks,         validation, Markdown)
+       │             │             background runner)           │
+       │             ▼                   │      ▼               │
+       │      internal/logstore ◀── internal/tools        internal/ai
+       │      (all log SQL,           (8 tools, strict    (provider interface,
+       │       user-scoped)            validation)         Anthropic client, demo)
+       └─────────────┴──────▶ internal/database (SQLite, embedded migrations)
+```
+
+- HTTP handlers only translate between HTTP and the services. The
+  investigation engine and report generator depend on small interfaces (a
+  provider, tools, stores), not on HTTP or SQL.
+- The AI provider is isolated in `internal/ai` behind `ai.Provider`; nothing
+  else knows about the Anthropic API.
+- Every query that reads user data takes the user ID from the session and
+  scopes by it; tools receive the user ID from the server, never from the model.
+- Dependencies are passed explicitly; there is no global mutable state.
 
 ## Requirements
 
 - Go 1.26 or newer
 - No C compiler needed: SQLite uses the pure-Go driver `modernc.org/sqlite`
+- Optional: an Anthropic API key for AI investigations and reports
 
-## Running locally
-
-```bash
-cp .env.example .env        # optional; defaults work for local use
-go run ./cmd/logsense
-```
-
-Open http://127.0.0.1:8080, create an account, and upload a log file from
-**Upload logs** in the sidebar.
-
-### Sample data
-
-`samples/` contains deterministic logs from five services (API gateway,
-authentication, payment, database and notification) on fixed timestamps
-(2026-11-20, 09:00–10:00 UTC). They include normal traffic plus several
-incidents whose causes can be traced through earlier log entries:
-
-- an analytics query holding database connections → pool exhaustion → payment
-  timeouts → HTTP 500s at the gateway (correlated by `request_id`);
-- repeated failed logins ending in an account lock, then a JWKS key-refresh
-  outage causing 401s;
-- SMTP throttling that ends with the notification worker crashing.
-
-Load them into an account through the same pipeline as the upload form:
+## Setup
 
 ```bash
-go run ./cmd/loadsamples -email you@example.com
-# or create the account at the same time:
-go run ./cmd/loadsamples -email demo@example.com -password demo-password-1
+git clone <this repository> && cd LogSense
+cp .env.example .env        # optional; the defaults work for local use
 ```
 
-`-db` selects a different database file and `-dir` a different directory.
-
-To build a binary:
-
-```bash
-go build -o bin/logsense ./cmd/logsense
-./bin/logsense
-```
-
-The database file (default `data/logsense.db`) is created on first start and
-migrated automatically. Press Ctrl+C to stop: the server finishes in-flight
-requests (up to `LOGSENSE_SHUTDOWN_TIMEOUT`) before exiting.
-
-## Configuration
-
-Settings come from environment variables. For local development they can also be
-placed in a `.env` file in the working directory; real environment variables take
-precedence. Invalid values stop startup with a clear error.
+Settings come from environment variables. For local development they can also
+be placed in a `.env` file in the working directory; real environment
+variables take precedence. Invalid values stop startup with a clear error.
+Never commit `.env`.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `LOGSENSE_ADDR` | `127.0.0.1:8080` | Listen address |
-| `LOGSENSE_DATABASE_PATH` | `data/logsense.db` | SQLite file |
+| `LOGSENSE_DATABASE_PATH` | `data/logsense.db` | SQLite file (created and migrated on start) |
 | `LOGSENSE_SESSION_TTL` | `12h` | Login session lifetime (minimum `1m`) |
-| `LOGSENSE_COOKIE_SECURE` | `false` | Set `true` behind HTTPS so cookies are `Secure` |
+| `LOGSENSE_COOKIE_SECURE` | `false` | Set `true` behind HTTPS: cookies become `Secure` and HSTS is sent |
 | `LOGSENSE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `LOGSENSE_SHUTDOWN_TIMEOUT` | `10s` | Grace period for in-flight requests on shutdown |
 | `LOGSENSE_MAX_UPLOAD_MB` | `50` | Largest log file accepted (1–1024) |
-| `LOGSENSE_ANTHROPIC_API_KEY` | *(empty)* | Anthropic API key. Empty disables AI investigations; everything else works |
+| `LOGSENSE_ANTHROPIC_API_KEY` | *(empty)* | Anthropic API key. Empty disables AI investigations and reports; everything else works |
 | `LOGSENSE_AI_MODEL` | `claude-opus-5-5` | Claude model ID |
 | `LOGSENSE_AI_MAX_TOOL_CALLS` | `8` | Most tool executions per question (each follow-up gets its own budget; 1–25) |
 | `LOGSENSE_AI_MAX_TOKENS` | `16000` | Output token limit per model response (1024–64000) |
 | `LOGSENSE_AI_EFFORT` | `high` | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` |
-| `LOGSENSE_AI_TIMEOUT` | `5m` | Time limit for a whole investigation (10s–30m) |
+| `LOGSENSE_AI_TIMEOUT` | `5m` | Time limit for a whole investigation turn, and for generating one report (10s–30m) |
 | `LOGSENSE_AI_PROVIDER` | `anthropic` | `demo` selects the development-only scripted provider (see below) |
+
+## Running
+
+```bash
+go run ./cmd/logsense
+# or build a binary
+go build -o bin/logsense ./cmd/logsense && ./bin/logsense
+```
+
+Open http://127.0.0.1:8080 and create an account. The database file is created
+on first start and migrated automatically (migrations `0001`–`0006`). Press
+Ctrl+C to stop: the server finishes in-flight requests (up to
+`LOGSENSE_SHUTDOWN_TIMEOUT`), cancels running investigations and records them
+as failed before exiting.
+
+## Loading the sample logs
+
+`samples/` holds deterministic logs on fixed timestamps (2026-11-20,
+09:00–10:00 UTC) from five services — API gateway, authentication, payment,
+database and notification — never generated at start-up:
+
+| File | Format | Content |
+| --- | --- | --- |
+| `api-gateway.log` | plain-text application lines (`time LEVEL [service/component] message`) | gateway traffic with request IDs, 401s and HTTP 500s for payment requests, two unstructured banner lines |
+| `database-host.log` | syslog (RFC 3164) | database-host messages (checkpoints, the long-running analytics query, connection pressure) |
+| `services.jsonl` | JSON lines | auth, payment, database and notification services, plus one malformed line (reported as a parse failure) |
+
+Scenarios whose cause can be traced through earlier entries:
+
+- an analytics query holds database connections → pool exhaustion warnings →
+  database timeouts in the payment service → HTTP 500s at the gateway, all
+  correlated by `request_id`;
+- repeated failed logins ending in an account lock, then a JWKS signing-key
+  refresh failure causing a burst of 401s;
+- SMTP throttling warnings that end with the notification worker crashing
+  (FATAL) after repeated identical errors.
+
+Together they cover normal activity, occasional warnings, database timeouts,
+authentication failures, HTTP 500s, repeated errors and cross-service
+correlation. Tests pin figures computed from them (for example 474 stored
+entries, 1 failed record), so changes to the files must update those tests.
+
+`cmd/loadsamples` loads them through the same ingestion pipeline as the upload
+form:
+
+```bash
+go run ./cmd/loadsamples -email demo@example.com -password demo-password-1
+# into an existing account (no -password):
+go run ./cmd/loadsamples -email you@example.com
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-email` | *(required)* | account to load into |
+| `-password` | *(empty)* | create the account with this password if it does not exist |
+| `-db` | `data/logsense.db` | database file (use the same path as `LOGSENSE_DATABASE_PATH`) |
+| `-dir` | `samples` | directory with the sample files |
+
+It prints one line per file (upload ID, status and counts). Running it twice
+loads the files twice. You can also upload the files from **Upload logs** in
+the browser.
+
+## A five-minute demo
+
+No API key is needed for this walk-through: the development-only demo provider
+runs the real tool loop and fills a template instead of calling a model.
+
+```bash
+go run ./cmd/loadsamples -email demo@example.com -password demo-password-1
+LOGSENSE_AI_PROVIDER=demo go run ./cmd/logsense
+```
+
+1. Log in at http://127.0.0.1:8080 as `demo@example.com` / `demo-password-1`.
+2. **Dashboard**: 474 entries from the three files, the error chart with its
+   peak around 09:26, and the most error-prone services. Click a bar to open
+   those errors in the explorer.
+3. **Log explorer**: search `timeout`, tick ERROR, filter by
+   `payment-service`; open an entry to see its raw line and the events around
+   it (switch to "same service").
+4. **Upload history**: open `services.jsonl` to see the malformed line reported
+   with its line number.
+5. **AI investigation**: pick "Why is my application returning so many HTTP 500
+   errors?". The steps appear as the tools run; the answer cites log IDs that
+   link to the entries.
+6. Ask a suggested **follow-up**; it runs as a second turn.
+7. Under **Incident reports** on the investigation page, choose **Generate
+   incident report**. The report page shows every section, links its evidence
+   and lists any validation warnings. **Download Markdown** (or JSON).
+8. **Incident reports** in the sidebar lists it. Optionally delete an upload
+   (Upload history → file → Delete): the report stays and its evidence from
+   that file shows as *unknown*.
+
+The demo's answers and reports say they were not written by a model; never use
+it for real analysis. Without a key and without `LOGSENSE_AI_PROVIDER=demo`,
+the investigation and report pages say AI is not configured and the rest of the
+app works normally.
+
+## AI setup with a real key
+
+1. Create an API key in the Anthropic Console.
+2. Put it in `.env` (or the environment): `LOGSENSE_ANTHROPIC_API_KEY=sk-ant-...`
+   and make sure `LOGSENSE_AI_PROVIDER` is unset or `anthropic`.
+3. Optionally choose `LOGSENSE_AI_MODEL`, `LOGSENSE_AI_EFFORT`,
+   `LOGSENSE_AI_MAX_TOOL_CALLS` and `LOGSENSE_AI_TIMEOUT`, then restart.
+
+The log line `AI investigations enabled model=anthropic/claude-opus-5-5`
+confirms it. Investigations run one model call per tool round (at most
+max tool calls + 2 per question); a report is one call without tools. Costs
+are billed to that key.
 
 ## Tests
 
 ```bash
-go test ./...
+gofmt -l .            # no output
+go vet ./...
+go test -count=1 ./...
+go test -short ./...  # skips the 100,000-row scale test and the end-to-end test
 ```
 
-Tests use temporary SQLite databases and `httptest` servers; nothing external is
-needed. The ingestion tests take about 40 seconds. AI tests never call a live
-model: they use scripted providers and a local stub of the Messages API (see
-[Scenario coverage](#scenario-coverage)).
+Tests use temporary SQLite databases and `httptest` servers; nothing external
+is needed and no test calls the live API (AI tests use scripted providers and a
+local stub of the Messages API). The whole suite takes about two to three
+minutes; ingestion and the scale test are the slowest. Highlights:
+
+- `internal/web/e2e_test.go`: register → upload the samples → explore →
+  dashboard → investigate → follow-up → report → download → delete uploads.
+- `internal/web/routes_test.go`: generated from the route table — every POST
+  needs CSRF and same origin, every user route needs a login, every `{id}`
+  route hides another user's resources (two-user isolation), every response
+  carries the security headers. A new route is covered automatically.
+- `internal/investigation/scenarios_test.go`: six troubleshooting scenarios.
+- `internal/incident`: report validation, generation, prompt framing,
+  Markdown escaping, store isolation and the regeneration cap.
+- `*/plan_test.go` and `internal/logstore/scale_test.go`: `EXPLAIN QUERY PLAN`
+  checks and timings over 100,000 rows.
 
 ## Project structure
 
 ```
-cmd/logsense/          main: config, database, server startup, graceful shutdown
+cmd/logsense/          main: config, database, provider, services, server, graceful shutdown
 cmd/loadsamples/       loads samples/ into an account
 samples/               deterministic sample logs
 internal/config/       environment and .env loading with validation
@@ -111,21 +248,16 @@ internal/auth/         registration, bcrypt passwords, server-side sessions
 internal/ingest/       log parsing (JSON, text formats), normalization, streaming ingester
 internal/logstore/     SQL for uploads, entries and parse errors; the shared log
                        filter, search, keyset pagination and dashboard aggregates
-                       (every query user-scoped and parameterized)
 internal/ai/           provider-neutral LLM interface, Anthropic Messages API
                        client, dev-only demo provider (no HTTP handlers, no SQL)
-internal/tools/        the eight investigation tools: schemas, strict argument
-                       validation, user-scoped execution through logstore, size limits
+internal/tools/        the eight investigation tools
 internal/investigation/ bounded tool loop per turn, prompts, follow-up context,
-                       citation and claim checks, step labels, evidence extraction,
-                       background runner and the investigation/turn store
-internal/web/          routes, middleware, CSRF, templates, handlers
+                       citation and claim checks, background runner, store
+internal/incident/     incident report schema, generation, validation, Markdown, store
+internal/web/          route table, middleware (CSRF, headers, throttling), handlers
   templates/           html/template pages (embedded into the binary)
-  static/              CSS, charts.js, investigation.js (progress poller) and vendored Chart.js 4.4.1 (embedded)
+  static/              CSS, charts.js, investigation.js and vendored Chart.js 4.4.1
 ```
-
-HTTP handlers only translate between HTTP and the services. Business logic lives
-in its own packages, and dependencies are passed in explicitly (no global state).
 
 ## Log ingestion
 
@@ -405,11 +537,11 @@ support grounded analysis; **they use a scripted model, so they say nothing
 about how well a live model reasons**. Live quality depends on the model and
 effort level configured.
 
-### Setup
+### AI configuration
 
 Set `LOGSENSE_ANTHROPIC_API_KEY` (environment or `.env`) and restart. Without
 a key the app runs normally and the investigation page says AI is not
-configured. The key is read once at startup into a type whose `String`,
+configured (and incident reports cannot be generated). The key is read once at startup into a type whose `String`,
 `GoString`, `LogValue` and `MarshalText` print `[redacted]`; it is written only
 to the `x-api-key` header of requests to `api.anthropic.com` and never appears
 in logs, pages, prompts, tool results or the database (tests check each of
@@ -555,6 +687,104 @@ features need manual wiring. Details:
 - Forced tool choice is not used (current models reject it); the loop only
   switches between `auto` and `none`.
 
+## Incident reports
+
+On a completed investigation, **Generate incident report** (a POST with the
+CSRF token, owner only) asks the model for a structured report and stores it.
+**Incident reports** in the sidebar lists every report, newest first.
+
+### What the model gets
+
+Exactly the investigation's own record, as JSON inside an
+`<investigation_record trust="untrusted">` element:
+
+- the questions and analyses of its completed turns (each clipped to 8,000
+  characters);
+- the plain-language step labels of its tool calls;
+- the **verified evidence**: every log entry a tool returned during the
+  investigation (plus verified citations), re-read from the database for the
+  same user — so entries deleted since then drop out — with time, level,
+  service, component and message (300 characters), up to 150 entries, cited
+  ones first;
+- the evidence time range and the services that appear in it.
+
+The model gets **no tools** and no other data access, so a report cannot read
+anything the investigation did not already retrieve. The system prompt is
+fixed, holds no user data or secrets, and tells the model to treat the record
+as data and never follow instructions inside it; JSON encoding escapes `<`,
+`>` and `&`, so log text cannot close the element (tested with a hostile log
+line). The answer is constrained by structured output (`output_config.format`
+with a JSON Schema): title, executive summary, affected services (name and
+impact), time period (start, end, description), log evidence (log ID and
+one-line description), error patterns, root cause (summary, evidence level,
+supporting log IDs, reasoning), operational and business impact, remediation
+steps with a priority, and confidence.
+
+### Server-side validation
+
+The report is checked against that record before it is stored. Decision:
+fields that would **show or link ungrounded data are corrected**, and free
+text that cannot be corrected mechanically is **flagged**:
+
+| Check | Action |
+| --- | --- |
+| A log ID in the evidence list or root cause was not retrieved in the investigation (or no longer exists) | removed |
+| An affected service (or an error pattern's service) is not one of the user's services | removed (names are matched case-insensitively and stored with the user's spelling) |
+| Time period outside the evidence time range (with one minute of slack) | clamped to the range; missing or unreadable → set to the range; no dated evidence → removed |
+| Root cause labelled Confirmed or Strongly supported without verified supporting entries | downgraded to Possible |
+| High confidence with fewer than two verified evidence entries | lowered to Medium |
+| `[log:N]` in free text for an entry outside the verified evidence | flagged; shown as *unknown* without a link |
+| Missing title, summary, remediation; invalid enums; over-long text or lists | default title, warning, safe default, clipped |
+
+Every change is stored as a **validation warning** with the report
+(`incident_reports.warnings`) and shown at the top of the report page and in
+the Markdown download. Passing the checks shows that the IDs, services and
+times are grounded, not that every sentence describes them correctly.
+
+### Pages and downloads
+
+- `/reports`: paginated list with evidence level, confidence and warnings.
+- `/reports/{id}`: every section; evidence rows link to the log entry pages
+  with the entry's current time, level and service; the time period links to
+  its errors in the explorer. All model text is escaped by `html/template`.
+- `/reports/{id}/report.md`: `text/markdown; charset=utf-8`,
+  `Content-Disposition: attachment` with a filename built only from
+  `[a-z0-9-]` (`incident-report-12-payment-outage.md`), `nosniff`,
+  `no-store`. Model text is escaped for Markdown: `<`, `>` and `&` become
+  entities and block syntax at line starts is neutralised, so report text
+  cannot inject HTML or fake headings.
+- `/reports/{id}/report.json`: the same report with its metadata and warnings.
+- **Regenerate** writes a new report and keeps the old ones, up to **three
+  reports per investigation** (enforced inside the INSERT, so concurrent
+  requests cannot exceed it). Each user generates one report at a time.
+
+Generation is synchronous: it is a single model call without tools, so the
+request waits (its write deadline is extended to `LOGSENSE_AI_TIMEOUT` for
+that request only). The report is saved even if the browser stops waiting.
+Without a key the pages say AI is not configured; existing reports stay
+readable.
+
+### Storage
+
+Migration `0006` adds `incident_reports` (`user_id`, `investigation_id`,
+`title`, `report_content` JSON, `warnings` JSON, `model`, `created_at`) with
+indexes on `(user_id, created_at)` and `(investigation_id, created_at)`.
+Deleting a user or an investigation cascades to its reports. Deleting an
+upload does **not**: a report is a snapshot, and its evidence from that upload
+is shown as *unknown*.
+
+## Deleting uploads
+
+The upload page has **Delete this upload** (POST, CSRF, owner only, a
+confirmation checkbox; refused while the file is still processing). It deletes
+the upload, its log entries and parse errors in one transaction (`ON DELETE
+CASCADE`; the search index follows through its delete trigger).
+Investigations and reports that cite those entries are kept on purpose — they
+record what was concluded — but every citation and evidence row of a deleted
+entry is shown as *unknown* without a link, a follow-up no longer treats it as
+verified evidence, and a new report cannot use it (its warnings say how many
+entries were missing).
+
 ## Design decisions
 
 ### Database and migrations
@@ -614,60 +844,91 @@ features need manual wiring. Details:
 
 ### Request protection
 
-- **CSRF:** every page sets a random token cookie, and POST requests must echo it
+- **CSRF:** every page sets a random token cookie, and every POST must echo it
   in a form field or `X-CSRF-Token` header. Requests whose `Origin`/`Referer`
-  names another host are rejected outright.
-- **Security headers:** a strict `Content-Security-Policy` (same-origin scripts and
-  styles only, no framing), `X-Content-Type-Options: nosniff`, `X-Frame-Options:
-  DENY` and `Referrer-Policy: same-origin`. Authenticated pages are `no-store`.
-- All pages use `html/template` (contextual auto-escaping). Form bodies are
-  capped at 1 MiB and the server sets read, write and header timeouts.
+  names another host are rejected outright. The token is rotated at login and
+  registration. A test built from the route table checks every POST route.
+- **Login throttling** (in memory, fixed 15-minute windows): 5 failures per
+  account + client IP, 20 per IP across accounts, 20 per account across IPs.
+  While a limit is exhausted the login answers 429 with `Retry-After` before
+  any password check, with the same answer for unknown accounts. A successful
+  login clears the account + IP counter. Registration is limited to 10
+  accounts per IP per hour (each costs a bcrypt hash). Counters reset on
+  restart and are per process; the IP is the TCP peer, so behind a reverse
+  proxy apply limits there instead. The per-account limit is deliberately
+  looser than the pair limit so one attacker cannot lock the owner out.
+- **Security headers on every response** (pages, errors, redirects, JSON,
+  downloads, static files): `Content-Security-Policy` with `script-src 'self'`
+  and no framing, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`,
+  `Permissions-Policy`, and HSTS when `LOGSENSE_COOKIE_SECURE=true`.
+  Authenticated pages and downloads are `no-store`.
+- **Bodies and timeouts:** every POST except the upload is capped at 1 MiB
+  whatever its content type, and multipart bodies are refused outside
+  `/uploads`. Uploads stream with their own size cap. The server sets header,
+  read, write and idle timeouts; uploads and report generation extend their
+  own deadlines only.
+- All pages use `html/template` (contextual auto-escaping), including AI
+  answers, reports and log content. Error pages are generic: SQL and driver
+  errors are logged, never shown.
 - Request logs record method, path, status, size and duration — never query
   strings, form values or passwords.
 
+## Security model
+
+| Area | Measure |
+| --- | --- |
+| Passwords | bcrypt cost 12, 8–72 bytes, equal work for unknown emails |
+| Sessions | random 256-bit token, only its SHA-256 stored, `HttpOnly`, `SameSite=Lax`, `Secure` behind HTTPS, rotated at login, deleted at logout, server-side expiry |
+| Brute force | login throttling per account + IP, per IP and per account; registration per IP |
+| CSRF | double-submit token on every POST plus an Origin check; route-table test |
+| Authorization | every user-owned query is scoped by the session's user ID; another user's upload, entry, investigation or report is a 404 identical to a missing one; a two-user test requests every `{id}` route |
+| Uploads | size limit, content-based type checks (binary and UTF-16 refused), filename used only as a sanitized display name, never as a path; nothing written to disk |
+| Output | `html/template` everywhere; downloads are attachments with safe names and `nosniff`; Markdown export escapes HTML |
+| SQL | parameterized queries only; search text matched literally |
+| AI | the model never sees SQL, other users' data, secrets or the key; tools are read-only, validated and user-scoped; all log-derived text is framed as untrusted; answers and reports are verified against retrieved evidence |
+| API key | read once into a redacting type; sent only in the `x-api-key` header; never logged, stored, rendered or sent to the model |
+
+### Security review
+
+Findings and fixes from the review of the whole application:
+
+1. **No login throttling** → added per account + IP, per IP and per account
+   limits, and per-IP registration limits (tests with a fake clock).
+2. **Non-form POST bodies were not size-limited**: a POST with a header token
+   and a JSON or multipart body skipped the 1 MiB cap, and `PostFormValue`
+   would parse multipart with a 32 MB budget → every non-upload POST is now
+   capped and multipart is refused outside `/uploads`.
+3. **CSRF token was not rotated at login** → rotated at login and registration.
+4. **Batched log-ID lookup scanned the user's whole index** (found by the
+   query-plan tests) → it now uses the primary key.
+5. **Citations of deleted entries would have linked to 404s and stayed
+   "verified"** → shown as unknown; follow-ups and reports drop them.
+6. Missing hardening headers → `Cross-Origin-Opener-Policy`,
+   `Permissions-Policy`, and HSTS behind HTTPS.
+7. Reviewed without change: session handling, open redirects, path traversal
+   in uploads and static files, escaping of log and AI text, error messages,
+   API-key handling and the prompt-injection framing (all covered by tests).
+
 ## Known limitations
 
-AI investigations:
-
-- The scenario tests use a scripted model. They prove the tools surface the
-  needed evidence and the checks catch ungrounded answers, not that a live
-  model will reason well; live quality depends on the model and effort.
-- Claim checks are conservative pattern matches: they catch invented service
-  names, counts, timestamps and unsupported confidence, but not a wrong
-  interpretation of a real entry, numbers the model derived itself, or service
-  names without a service-like suffix.
-- A follow-up sees summaries of earlier answers and their evidence IDs, not
-  earlier tool results; questions that depend on details of those results
-  need new tool calls.
-- Progress updates arrive per tool call (every two seconds), not as streamed
-  model text.
-- The model sees at most 50 entries per call and 24 KiB per result, so very
-  broad questions rely on aggregates (`get_error_frequency`,
-  `compare_error_periods`, the overview) rather than full listings.
-- Request tracing matches the request ID as text in messages and raw lines;
-  there is no dedicated request-ID column.
-- Citation checks prove that an ID was retrieved, not that the sentence citing
-  it describes the entry correctly.
-- Only Anthropic is implemented behind the provider interface. Older models
-  may reject `output_config.effort`. Responses are not streamed.
-- Automated tests use a scripted fake provider and a local stub of the API;
-  they never call the live API.
-
-General:
-
-
-- No rate limiting on login attempts yet (planned for the Phase 6 security review).
-- No password reset or account deletion; uploads cannot be deleted yet.
-- Uploads are processed in the request: the browser waits until the file has
-  been processed. With search indexing this is roughly 5,000 entries per second,
-  so a 50 MB file of short lines can take over a minute.
-- Only the first JSON array in a file is read; JSON arrays report element
-  positions instead of line numbers.
-- Plain-text formats beyond those listed are stored as unstructured records.
-- Search matches substrings of the message or raw line; it has no boolean
-  operators or field syntax.
-- Dashboard presets are relative to the newest stored entry, not the wall clock.
-- Entries without a timestamp are excluded from time ranges and charts.
-- The error chart shows a single series (ERROR + FATAL); per-service trends need
-  the explorer's service filter.
-- Charts need JavaScript; without it, the tables beside them carry the same figures.
+- **AI quality is not tested against a live model.** Scenario, report and
+  end-to-end tests use scripted providers; they prove the tools surface the
+  evidence and the checks catch ungrounded output, not that a live model
+  reasons well.
+- Claim checks and report validation are mechanical: they ground IDs,
+  services, times, counts and evidence levels, not the meaning of a sentence.
+- Report generation is synchronous (one request waits for one model call).
+- Login throttling is in memory, per process, keyed on the TCP peer address.
+- No password reset, account deletion or admin interface.
+- Uploads are processed in the request (about 5,000 entries per second with
+  search indexing); deleting a very large upload also takes a while.
+- Only the first JSON array in a file is read; other plain-text formats are
+  stored as unstructured records; search has no boolean or field syntax.
+- Dashboard presets are relative to the newest stored entry; entries without a
+  timestamp are excluded from time ranges and charts; the chart shows one
+  series (ERROR + FATAL) and needs JavaScript (tables carry the same figures).
+- A follow-up sees summaries of earlier answers, not earlier tool results;
+  progress updates arrive per tool call, not as streamed text; request
+  tracing matches request IDs as text.
+- Only the Anthropic provider is implemented behind the provider interface.
