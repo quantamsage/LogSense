@@ -85,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /uploads/new", s.requireUser(http.HandlerFunc(s.handleUploadForm)))
 	mux.Handle("POST /uploads", s.requireUser(http.HandlerFunc(s.handleUpload)))
 	mux.Handle("GET /uploads/{id}", s.requireUser(http.HandlerFunc(s.handleUploadDetail)))
+	mux.Handle("POST /uploads/{id}/delete", s.requireUser(http.HandlerFunc(s.handleDeleteUpload)))
 	mux.Handle("GET /logs", s.requireUser(http.HandlerFunc(s.handleExplorer)))
 	mux.Handle("GET /logs/{id}", s.requireUser(http.HandlerFunc(s.handleLogDetail)))
 	mux.Handle("GET /investigate", s.requireUser(http.HandlerFunc(s.handleInvestigatePage)))

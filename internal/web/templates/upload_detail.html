@@ -81,4 +81,19 @@
     <p class="muted">Every record in this file was stored.</p>
   {{end}}
 </section>
+
+<section class="card danger-zone" id="delete">
+  <h2>Delete this upload</h2>
+  {{with .Data.DeleteError}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+  {{if eq $u.Status "processing"}}
+  <p class="muted">This upload is still being processed. It can be deleted once processing finishes.</p>
+  {{else}}
+  <p class="muted">Removes the file's {{number $u.SuccessfulRecords}} stored log entries and its parse errors. Investigations and incident reports that cite these entries are kept, but the citations will show as unknown. This cannot be undone.</p>
+  <form method="post" action="/uploads/{{$u.ID}}/delete" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label class="checkbox"><input type="checkbox" name="confirm" value="yes" required> Delete {{$u.Filename}} and its log entries</label>
+    <button type="submit" class="btn btn-danger">Delete upload</button>
+  </form>
+  {{end}}
+</section>
 {{end}}

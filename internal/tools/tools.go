@@ -48,6 +48,7 @@ type LogStore interface {
 	SearchLogs(ctx context.Context, userID int64, f logstore.Filter, req logstore.PageRequest) (logstore.Page, error)
 	CountLogs(ctx context.Context, userID int64, f logstore.Filter) (int64, error)
 	GetLog(ctx context.Context, userID, logID int64) (logstore.LogEntry, error)
+	EntriesByID(ctx context.Context, userID int64, ids []int64) (map[int64]logstore.LogRow, error)
 	Surrounding(ctx context.Context, userID int64, e logstore.LogEntry, sameService bool, n int) (before, after []logstore.LogRow, err error)
 	ErrorSeries(ctx context.Context, userID int64, f logstore.Filter, iv logstore.Interval, from, to time.Time) ([]logstore.Bucket, error)
 	CountByLevel(ctx context.Context, userID int64, f logstore.Filter) (logstore.LevelCounts, error)

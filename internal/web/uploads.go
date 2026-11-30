@@ -142,6 +142,12 @@ func (s *Server) uploadReadError(w http.ResponseWriter, r *http.Request, err err
 	s.uploadFormError(w, r, http.StatusBadRequest, "The upload could not be read. Try again.")
 }
 
+type uploadListData struct {
+	Uploads []logstore.Upload
+	// Deleted is set after a deletion: the number of log entries removed.
+	Deleted string
+}
+
 func (s *Server) handleUploadList(w http.ResponseWriter, r *http.Request) {
 	uploads, err := s.logs.ListUploads(r.Context(), userFrom(r.Context()).ID, uploadHistoryLimit)
 	if err != nil {
@@ -149,7 +155,11 @@ func (s *Server) handleUploadList(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
 	}
-	s.render(w, r, http.StatusOK, "uploads.html", "Upload history", uploads)
+	data := uploadListData{Uploads: uploads}
+	if n, err := strconv.ParseInt(r.URL.Query().Get("deleted"), 10, 64); err == nil && n >= 0 {
+		data.Deleted = formatNumber(n)
+	}
+	s.render(w, r, http.StatusOK, "uploads.html", "Upload history", data)
 }
 
 type uploadDetailData struct {
@@ -160,9 +170,50 @@ type uploadDetailData struct {
 	Page        int
 	Pages       int
 	FirstError  int // 1-based index of the first error on this page
+	DeleteError string
 }
 
 func (s *Server) handleUploadDetail(w http.ResponseWriter, r *http.Request) {
+	s.renderUploadDetail(w, r, http.StatusOK, "")
+}
+
+// handleDeleteUpload deletes an upload and its log entries. The form must
+// carry confirm=yes (a checkbox), so a stray click cannot delete data.
+func (s *Server) handleDeleteUpload(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
+	userID := userFrom(r.Context()).ID
+	if r.PostFormValue("confirm") != "yes" {
+		if _, err := s.logs.GetUpload(r.Context(), userID, id); errors.Is(err, logstore.ErrNotFound) {
+			s.renderError(w, r, http.StatusNotFound)
+			return
+		}
+		s.renderUploadDetail(w, r, http.StatusBadRequest, "Tick the confirmation box to delete this upload.")
+		return
+	}
+	// Large uploads take a while to remove from the search index.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(uploadDeadline))
+	removed, err := s.logs.DeleteUpload(r.Context(), userID, id)
+	switch {
+	case errors.Is(err, logstore.ErrNotFound):
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	case errors.Is(err, logstore.ErrUploadProcessing):
+		s.renderUploadDetail(w, r, http.StatusConflict, err.Error())
+		return
+	case err != nil:
+		s.logger.Error("delete upload", "upload_id", id, "err", err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
+	s.logger.Info("upload deleted", "upload_id", id, "entries", removed)
+	http.Redirect(w, r, "/uploads?deleted="+strconv.FormatInt(removed, 10), http.StatusSeeOther)
+}
+
+func (s *Server) renderUploadDetail(w http.ResponseWriter, r *http.Request, status int, deleteError string) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		s.renderError(w, r, http.StatusNotFound)
@@ -200,8 +251,8 @@ func (s *Server) handleUploadDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pages := (total + parseErrorsPerPage - 1) / parseErrorsPerPage
-	s.render(w, r, http.StatusOK, "upload_detail.html", upload.Filename, uploadDetailData{
+	s.render(w, r, status, "upload_detail.html", upload.Filename, uploadDetailData{
 		Upload: upload, Preview: preview, Errors: parseErrors, ErrorsTotal: total,
-		Page: page, Pages: pages, FirstError: (page-1)*parseErrorsPerPage + 1,
+		Page: page, Pages: pages, FirstError: (page-1)*parseErrorsPerPage + 1, DeleteError: deleteError,
 	})
 }

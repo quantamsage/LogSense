@@ -149,6 +149,40 @@ func (s *Store) WriteBatch(ctx context.Context, uploadID, userID int64, b ingest
 	return tx.Commit()
 }
 
+// ErrUploadProcessing is returned when deleting an upload that is still
+// being processed.
+var ErrUploadProcessing = errors.New("this upload is still being processed; wait for it to finish before deleting it")
+
+// DeleteUpload deletes an upload owned by userID together with its log
+// entries and parse errors (ON DELETE CASCADE; the search index follows
+// through its delete trigger). It returns how many log entries were removed.
+// Investigations and reports that cite those entries are kept and show the
+// citations as unknown.
+func (s *Store) DeleteUpload(ctx context.Context, userID, uploadID int64) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	var status string
+	var stored int64
+	err = tx.QueryRowContext(ctx, `SELECT status, successful_records FROM log_uploads WHERE id = ? AND user_id = ?`,
+		uploadID, userID).Scan(&status, &stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if status == ingest.StatusProcessing {
+		return 0, ErrUploadProcessing
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM log_uploads WHERE id = ? AND user_id = ?`, uploadID, userID); err != nil {
+		return 0, fmt.Errorf("delete upload: %w", err)
+	}
+	return stored, tx.Commit()
+}
+
 // DiscardRecords deletes everything stored for an upload and resets its counts.
 func (s *Store) DiscardRecords(ctx context.Context, uploadID int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)

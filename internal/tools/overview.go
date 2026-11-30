@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
 	"logsense/internal/logstore"
 )
@@ -79,25 +78,22 @@ func (e *Executor) KnownServices(ctx context.Context, userID int64) ([]string, e
 	return e.store.Services(ctx, userID)
 }
 
-// OwnedLogIDs reports which of ids are log entries owned by userID (at most
-// the first 100 IDs are checked).
+// maxOwnedLookup caps how many IDs OwnedLogIDs checks.
+const maxOwnedLookup = 500
+
+// OwnedLogIDs reports which of ids are existing log entries owned by userID
+// (at most the first 500 IDs are checked, in one batched query).
 func (e *Executor) OwnedLogIDs(ctx context.Context, userID int64, ids []int64) (map[int64]bool, error) {
-	owned := map[int64]bool{}
-	for i, id := range ids {
-		if i >= 100 {
-			break
-		}
-		if id <= 0 {
-			continue
-		}
-		_, err := e.store.GetLog(ctx, userID, id)
-		switch {
-		case err == nil:
-			owned[id] = true
-		case errors.Is(err, logstore.ErrNotFound):
-		default:
-			return nil, err
-		}
+	if len(ids) > maxOwnedLookup {
+		ids = ids[:maxOwnedLookup]
+	}
+	entries, err := e.store.EntriesByID(ctx, userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	owned := make(map[int64]bool, len(entries))
+	for id := range entries {
+		owned[id] = true
 	}
 	return owned, nil
 }

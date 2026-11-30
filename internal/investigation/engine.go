@@ -134,6 +134,7 @@ func (e *Engine) RunTurn(ctx context.Context, in TurnInput, rec Recorder) Outcom
 		e.cfg.Logger.Warn("investigation overview failed", "investigation", investigationID, "err", err)
 		overview = nil
 	}
+	in.Prior = e.dropDeletedEvidence(ctx, userID, in.Prior)
 	prior, evidence := priorContext(in.Prior)
 	// Entries cited (and verified) in earlier turns were returned by tools in
 	// this investigation, so citing them again counts as verified.
@@ -192,6 +193,37 @@ func (e *Engine) RunTurn(ctx context.Context, in TurnInput, rec Recorder) Outcom
 	// Unreachable with the bounds above, kept as a hard stop.
 	r.meta.StopReason = "model_call_limit"
 	return r.finish(ctx, StatusIncomplete, "", "The investigation stopped after the maximum number of model calls.")
+}
+
+// dropDeletedEvidence removes evidence IDs of earlier turns that no longer
+// exist (their upload was deleted), so they are neither offered to the model
+// nor treated as verified when cited again. On a lookup error the list is
+// kept: the citation check still looks every cited ID up.
+func (e *Engine) dropDeletedEvidence(ctx context.Context, userID int64, prior []PriorTurn) []PriorTurn {
+	var ids []int64
+	for _, t := range prior {
+		ids = append(ids, t.EvidenceIDs...)
+	}
+	if len(ids) == 0 {
+		return prior
+	}
+	owned, err := e.tools.OwnedLogIDs(ctx, userID, ids)
+	if err != nil {
+		e.cfg.Logger.Warn("check earlier evidence", "err", err)
+		return prior
+	}
+	out := make([]PriorTurn, len(prior))
+	for i, t := range prior {
+		kept := []int64{}
+		for _, id := range t.EvidenceIDs {
+			if owned[id] {
+				kept = append(kept, id)
+			}
+		}
+		t.EvidenceIDs = kept
+		out[i] = t
+	}
+	return out
 }
 
 // runTools validates and executes the tool calls of one model turn and

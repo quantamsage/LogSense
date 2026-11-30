@@ -332,3 +332,10 @@ code.pattern { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywh
 .priority-immediate { color: var(--danger); border-color: #5a2a31; }
 .priority-short_term { color: var(--sev-warn); border-color: #5c4a22; }
 .priority-long_term { color: var(--muted); }
+
+/* Destructive actions */
+.btn-danger { background: var(--danger-bg); border-color: #5a2a31; color: var(--danger); }
+.btn-danger:hover { border-color: var(--danger); }
+.danger-zone { border-color: #5a2a31; }
+.checkbox { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; }
+.checkbox input { width: auto; margin: 0; }
