@@ -471,3 +471,50 @@ func (s *Store) distinct(ctx context.Context, query string, userID int64) ([]str
 	}
 	return out, rows.Err()
 }
+
+// maxIDsPerQuery bounds the placeholders of one IN (...) lookup.
+const maxIDsPerQuery = 500
+
+// EntriesByID returns the entries among ids that exist and belong to userID,
+// keyed by ID. Missing and other users' IDs are simply absent, so callers can
+// tell which cited entries no longer exist (for example after their upload
+// was deleted).
+func (s *Store) EntriesByID(ctx context.Context, userID int64, ids []int64) (map[int64]LogRow, error) {
+	out := map[int64]LogRow{}
+	seen := map[int64]bool{}
+	var uniq []int64
+	for _, id := range ids {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			uniq = append(uniq, id)
+		}
+	}
+	for len(uniq) > 0 {
+		n := min(len(uniq), maxIDsPerQuery)
+		chunk := uniq[:n]
+		uniq = uniq[n:]
+		args := make([]any, 0, n+1)
+		args = append(args, userID)
+		for _, id := range chunk {
+			args = append(args, id)
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT `+rowColumns+` FROM logs l
+			WHERE l.user_id = ? AND l.id IN (`+placeholders(n)+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			r, err := scanRow(rows)
+			if err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[r.ID] = r
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
