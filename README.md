@@ -10,6 +10,31 @@ HTML (`html/template`), a little vanilla JavaScript and Chart.js. It runs
 locally with no external services; the AI features need an Anthropic API key
 (or the development-only demo provider).
 
+## Screenshots
+
+Taken from a local run with the bundled sample logs. The investigation and
+report use the development-only demo provider, so their text says it was not
+written by an AI model.
+
+![Dashboard with log-level totals, an errors-per-minute bar chart and the most error-prone services](docs/screenshots/dashboard.png)
+*Dashboard: totals by level, errors over time and the most error-prone services.*
+
+![Log explorer searching "timeout" with the ERROR level ticked, listing 28 matching entries](docs/screenshots/log-explorer.png)
+*Log explorer: full-text search combined with level, service and time filters.*
+
+![Log entry page showing parsed fields, the original JSON line and the surrounding events with the entry highlighted](docs/screenshots/log-detail.png)
+*Log entry: parsed fields, the raw line and the events around it.*
+
+![Investigation workspace with the tool steps, an analysis citing log entries with evidence labels, and the retrieved evidence](docs/screenshots/investigation.png)
+*Investigation workspace: each tool step, the analysis with checked citations, and the evidence retrieved.*
+
+![Incident report with executive summary, affected services, time period and a table of log evidence](docs/screenshots/incident-report.png)
+*Incident report generated from the investigation, with Markdown and JSON downloads.*
+
+<img src="docs/screenshots/dashboard-mobile.png" width="300" alt="Dashboard at phone width (390px): a scrolling navigation strip, stacked range form, level tiles and the error chart">
+
+*The dashboard at phone width (390px).*
+
 ## Features
 
 - **Log ingestion**: JSON (lines or arrays) and plain-text logs (application
