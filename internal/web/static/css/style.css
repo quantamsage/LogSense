@@ -339,3 +339,21 @@ code.pattern { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywh
 .danger-zone { border-color: #5a2a31; }
 .checkbox { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; }
 .checkbox input { width: auto; margin: 0; }
+
+/* Phone layout: the sidebar becomes a one-line navigation strip that
+   scrolls sideways inside itself, so the page never scrolls horizontally. */
+@media (max-width: 760px) {
+  .sidebar { flex-wrap: nowrap; }
+  .nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; gap: 4px; min-width: 0; }
+  .nav a { white-space: nowrap; flex: none; padding: 6px 9px; }
+  .brand { flex: none; }
+  .page-header { flex-direction: column; align-items: stretch; }
+  .page-header > .btn, .header-actions { align-self: flex-start; }
+  h1 { font-size: 1.3rem; overflow-wrap: anywhere; }
+  .inline-form .btn { flex: 1 1 100%; }
+  .question, .report-list li, .plain-list li { overflow-wrap: anywhere; }
+}
+/* Severity badges also carry a marker shape, so levels differ without colour. */
+.sev-WARN::before { content: "▲ "; font-size: .7em; }
+.sev-ERROR::before { content: "● "; font-size: .7em; }
+.sev-FATAL::before { content: "■ "; font-size: .7em; }
