@@ -61,12 +61,7 @@ func (s *Store) Create(ctx context.Context, userID, investigationID int64, r Rep
 	if err != nil {
 		return 0, err
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO incident_reports
-			(user_id, investigation_id, title, report_content, warnings, model, created_at)
-		SELECT i.user_id, i.id, ?, ?, ?, ?, ?
-		FROM investigations i
-		WHERE i.id = ? AND i.user_id = ?
-		  AND (SELECT COUNT(*) FROM incident_reports r WHERE r.investigation_id = i.id) < ?`,
+	res, err := s.db.ExecContext(ctx, createQuery,
 		r.Title, string(content), string(warn), model, database.FormatTime(at),
 		investigationID, userID, MaxReportsPerInvestigation)
 	if err != nil {
@@ -86,7 +81,22 @@ func (s *Store) Create(ctx context.Context, userID, investigationID int64, r Rep
 	return res.LastInsertId()
 }
 
+const createQuery = `INSERT INTO incident_reports
+		(user_id, investigation_id, title, report_content, warnings, model, created_at)
+	SELECT i.user_id, i.id, ?, ?, ?, ?, ?
+	FROM investigations i
+	WHERE i.id = ? AND i.user_id = ?
+	  AND (SELECT COUNT(*) FROM incident_reports r WHERE r.investigation_id = i.id) < ?`
+
 const reportColumns = `r.id, r.user_id, r.investigation_id, i.question, r.title, r.report_content, r.warnings, r.model, r.created_at`
+
+const listQuery = `SELECT ` + reportColumns + `
+	FROM incident_reports r JOIN investigations i ON i.id = r.investigation_id
+	WHERE r.user_id = ? ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`
+
+const forInvestigationQuery = `SELECT ` + reportColumns + `
+	FROM incident_reports r JOIN investigations i ON i.id = r.investigation_id
+	WHERE r.investigation_id = ? AND r.user_id = ? ORDER BY r.created_at DESC, r.id DESC`
 
 func scanStored(sc interface{ Scan(...any) error }) (Stored, error) {
 	var (
@@ -125,9 +135,7 @@ func (s *Store) List(ctx context.Context, userID int64, limit, offset int) ([]St
 	if offset < 0 {
 		offset = 0
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+reportColumns+`
-		FROM incident_reports r JOIN investigations i ON i.id = r.investigation_id
-		WHERE r.user_id = ? ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`, userID, limit+1, offset)
+	rows, err := s.db.QueryContext(ctx, listQuery, userID, limit+1, offset)
 	if err != nil {
 		return nil, false, err
 	}
@@ -145,9 +153,7 @@ func (s *Store) List(ctx context.Context, userID int64, limit, offset int) ([]St
 // ForInvestigation returns the reports of an investigation owned by userID,
 // newest first.
 func (s *Store) ForInvestigation(ctx context.Context, userID, investigationID int64) ([]Stored, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+reportColumns+`
-		FROM incident_reports r JOIN investigations i ON i.id = r.investigation_id
-		WHERE r.investigation_id = ? AND r.user_id = ? ORDER BY r.created_at DESC, r.id DESC`, investigationID, userID)
+	rows, err := s.db.QueryContext(ctx, forInvestigationQuery, investigationID, userID)
 	if err != nil {
 		return nil, err
 	}

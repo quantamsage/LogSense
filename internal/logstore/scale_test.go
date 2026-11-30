@@ -101,6 +101,43 @@ func TestSearchAtScale(t *testing.T) {
 		return
 	})
 
+	// Dashboard aggregates over all of the user's 50,000 entries.
+	timed("dashboard level counts", func() error {
+		c, err := s.CountByLevel(ctx, uid, Filter{})
+		if err == nil && c.Total != n/2 {
+			return fmt.Errorf("total %d", c.Total)
+		}
+		return err
+	})
+	errs := mustNorm(t, Filter{Levels: []string{"ERROR", "FATAL"}})
+	timed("dashboard error series (hourly)", func() error {
+		_, err := s.ErrorSeries(ctx, uid, errs, Hour, base, base.Add(14*time.Hour))
+		return err
+	})
+	timed("dashboard top error services", func() error {
+		_, err := s.TopErrorServices(ctx, uid, errs, 8)
+		return err
+	})
+	timed("dashboard top error messages", func() error {
+		_, err := s.TopErrorMessages(ctx, uid, errs, 8)
+		return err
+	})
+	timed("dashboard recent errors", func() error {
+		_, err := s.RecentErrors(ctx, uid, errs, 10)
+		return err
+	})
+	timed("entries by id (500 IDs)", func() error {
+		ids := make([]int64, 500)
+		for i := range ids {
+			ids[i] = int64(i*90 + 1)
+		}
+		got, err := s.EntriesByID(ctx, uid, ids)
+		if err == nil && len(got) != 500 {
+			return fmt.Errorf("got %d", len(got))
+		}
+		return err
+	})
+
 	// Query plans: the search uses the FTS index, browsing uses the
 	// (user_id, timestamp) index for ordering instead of sorting all rows.
 	plan := func(f Filter) string {

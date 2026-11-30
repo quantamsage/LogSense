@@ -498,8 +498,11 @@ func (s *Store) EntriesByID(ctx context.Context, userID int64, ids []int64) (map
 		for _, id := range chunk {
 			args = append(args, id)
 		}
+		// "+l.user_id" keeps the planner from walking the user's whole
+		// (user_id, ...) index: the IDs go straight to the primary key and
+		// the owner is checked on each row found.
 		rows, err := s.db.QueryContext(ctx, `SELECT `+rowColumns+` FROM logs l
-			WHERE l.user_id = ? AND l.id IN (`+placeholders(n)+`)`, args...)
+			WHERE +l.user_id = ? AND l.id IN (`+placeholders(n)+`)`, args...)
 		if err != nil {
 			return nil, err
 		}

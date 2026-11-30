@@ -332,26 +332,14 @@ type ListOptions struct {
 	// Status matches the investigation's current status ("" for any).
 	Status Status
 	Limit  int
+	// Offset skips that many investigations (pagination).
+	Offset int
 }
 
 // List returns the user's investigations, newest first.
 func (s *SQLStore) List(ctx context.Context, userID int64, opts ListOptions) ([]Investigation, error) {
-	where := `i.user_id = ?`
-	args := []any{userID}
-	if opts.Status != "" {
-		where += ` AND i.status = ?`
-		args = append(args, opts.Status)
-	}
-	if q := strings.TrimSpace(opts.Query); q != "" {
-		where += ` AND EXISTS (SELECT 1 FROM investigation_turns t WHERE t.investigation_id = i.id AND t.question LIKE ? ESCAPE '\')`
-		args = append(args, "%"+escapeLike(q)+"%")
-	}
-	if opts.Limit <= 0 {
-		opts.Limit = 50
-	}
-	args = append(args, opts.Limit)
-	rows, err := s.db.QueryContext(ctx, `SELECT `+investigationColumns+` FROM investigations i
-		WHERE `+where+` ORDER BY i.created_at DESC, i.id DESC LIMIT ?`, args...)
+	query, args := listQuery(userID, opts)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -367,12 +355,39 @@ func (s *SQLStore) List(ctx context.Context, userID int64, opts ListOptions) ([]
 	return out, rows.Err()
 }
 
+// listQuery builds the history query (also checked by the query plan test).
+func listQuery(userID int64, opts ListOptions) (string, []any) {
+	where := `i.user_id = ?`
+	args := []any{userID}
+	if opts.Status != "" {
+		where += ` AND i.status = ?`
+		args = append(args, opts.Status)
+	}
+	if q := strings.TrimSpace(opts.Query); q != "" {
+		where += ` AND EXISTS (SELECT 1 FROM investigation_turns t WHERE t.investigation_id = i.id AND t.question LIKE ? ESCAPE '\')`
+		args = append(args, "%"+escapeLike(q)+"%")
+	}
+	if opts.Limit <= 0 {
+		opts.Limit = 50
+	}
+	args = append(args, opts.Limit, max(opts.Offset, 0))
+	return `SELECT ` + investigationColumns + ` FROM investigations i
+		WHERE ` + where + ` ORDER BY i.created_at DESC, i.id DESC LIMIT ? OFFSET ?`, args
+}
+
+const turnsQuery = `SELECT t.id, t.investigation_id, t.turn_number, t.question, t.status,
+		COALESCE(t.result, ''), COALESCE(t.result_meta, ''), COALESCE(t.error, ''), t.tool_call_count, t.created_at, t.completed_at
+	FROM investigation_turns t JOIN investigations i ON i.id = t.investigation_id
+	WHERE t.investigation_id = ? AND i.user_id = ? ORDER BY t.turn_number`
+
+const toolCallsQuery = `SELECT COALESCE(c.turn_id, 0), c.seq, c.tool_name, c.arguments, COALESCE(c.result, ''), c.result_bytes,
+		c.result_truncated, c.summary, COALESCE(c.error, ''), c.counted, c.duration_ms, c.created_at
+	FROM investigation_tool_calls c JOIN investigations i ON i.id = c.investigation_id
+	WHERE c.investigation_id = ? AND i.user_id = ? ORDER BY c.seq`
+
 // Turns returns the turns of an investigation owned by userID, in order.
 func (s *SQLStore) Turns(ctx context.Context, userID, id int64) ([]Turn, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.investigation_id, t.turn_number, t.question, t.status,
-			COALESCE(t.result, ''), COALESCE(t.result_meta, ''), COALESCE(t.error, ''), t.tool_call_count, t.created_at, t.completed_at
-		FROM investigation_turns t JOIN investigations i ON i.id = t.investigation_id
-		WHERE t.investigation_id = ? AND i.user_id = ? ORDER BY t.turn_number`, id, userID)
+	rows, err := s.db.QueryContext(ctx, turnsQuery, id, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -403,10 +418,7 @@ func (s *SQLStore) Turns(ctx context.Context, userID, id int64) ([]Turn, error) 
 
 // ToolCalls returns the trace of an investigation owned by userID, in order.
 func (s *SQLStore) ToolCalls(ctx context.Context, userID, id int64) ([]ToolCall, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(c.turn_id, 0), c.seq, c.tool_name, c.arguments, COALESCE(c.result, ''), c.result_bytes,
-			c.result_truncated, c.summary, COALESCE(c.error, ''), c.counted, c.duration_ms, c.created_at
-		FROM investigation_tool_calls c JOIN investigations i ON i.id = c.investigation_id
-		WHERE c.investigation_id = ? AND i.user_id = ? ORDER BY c.seq`, id, userID)
+	rows, err := s.db.QueryContext(ctx, toolCallsQuery, id, userID)
 	if err != nil {
 		return nil, err
 	}
