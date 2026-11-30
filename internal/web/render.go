@@ -159,6 +159,7 @@ var errorMessages = map[int]string{
 	http.StatusForbidden:             "This request was rejected. Reload the page and try again.",
 	http.StatusNotFound:              "The page you were looking for does not exist.",
 	http.StatusRequestEntityTooLarge: "The upload is too large.",
+	http.StatusUnsupportedMediaType:  "This kind of request body is not accepted here.",
 	http.StatusMethodNotAllowed:      "This action is not allowed here.",
 	http.StatusInternalServerError:   "Something went wrong on our side.",
 }

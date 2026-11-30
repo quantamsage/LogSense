@@ -102,7 +102,9 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 	})
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+// securityHeaders sets the headers every response carries: pages, errors,
+// redirects, JSON, downloads and static files alike.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy",
@@ -111,6 +113,12 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+		if s.cookieSecure {
+			// Cookies are Secure only behind HTTPS, so the site is HTTPS-only.
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -167,6 +175,17 @@ func (s *Server) csrfProtect(next http.Handler) http.Handler {
 				return
 			}
 			provided := r.Header.Get(csrfHeader)
+			if !isMultipartUpload(r) {
+				// Only the upload route takes large or multipart bodies. Every
+				// other state-changing request is a small form: cap its body
+				// whatever its content type, and refuse multipart, which
+				// net/http would otherwise parse with a 32 MB memory budget.
+				if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+					s.renderError(w, r, http.StatusUnsupportedMediaType)
+					return
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+			}
 			if provided == "" && isMultipartUpload(r) {
 				// Parsing the body here would buffer the whole file. The upload
 				// handler instead requires csrf_token as the first multipart
@@ -177,7 +196,6 @@ func (s *Server) csrfProtect(next http.Handler) http.Handler {
 				return
 			}
 			if provided == "" && isURLEncodedForm(r) {
-				r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 				if err := r.ParseForm(); err != nil {
 					s.renderError(w, r, http.StatusBadRequest)
 					return
@@ -205,8 +223,8 @@ func isSafeMethod(m string) bool {
 	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
 }
 
-// isMultipartUpload matches only the log upload endpoint: no other route may
-// receive multipart bodies without a header token.
+// isMultipartUpload matches only the log upload endpoint: no other route
+// accepts multipart bodies at all.
 func isMultipartUpload(r *http.Request) bool {
 	return r.Method == http.MethodPost && r.URL.Path == "/uploads" &&
 		strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")

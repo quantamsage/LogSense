@@ -71,38 +71,64 @@ func New(opts Options) (*Server, error) {
 	}, nil
 }
 
+// route is one entry of the route table. Every route is listed here, and
+// the security tests walk this table: each state-changing route must reject
+// requests without a CSRF token, each user route must require a login, and
+// each route with an {id} must hide other users' resources. A new route is
+// covered automatically (and the isolation test fails until it knows which
+// resource the {id} names).
+type route struct {
+	// pattern is a net/http pattern: "METHOD /path".
+	pattern string
+	handler http.Handler
+	// public routes are reachable without logging in.
+	public bool
+}
+
+func (s *Server) routes() []route {
+	user := func(pattern string, h http.HandlerFunc) route {
+		return route{pattern: pattern, handler: s.requireUser(h)}
+	}
+	public := func(pattern string, h http.Handler) route {
+		return route{pattern: pattern, handler: h, public: true}
+	}
+	return []route{
+		public("GET /static/", staticHandler()),
+		public("GET /healthz", http.HandlerFunc(s.handleHealth)),
+		public("GET /login", http.HandlerFunc(s.handleLoginPage)),
+		public("POST /login", http.HandlerFunc(s.handleLogin)),
+		public("GET /register", http.HandlerFunc(s.handleRegisterPage)),
+		public("POST /register", http.HandlerFunc(s.handleRegister)),
+		public("POST /logout", http.HandlerFunc(s.handleLogout)),
+
+		user("GET /{$}", s.handleDashboard),
+		user("GET /uploads", s.handleUploadList),
+		user("GET /uploads/new", s.handleUploadForm),
+		user("POST /uploads", s.handleUpload),
+		user("GET /uploads/{id}", s.handleUploadDetail),
+		user("POST /uploads/{id}/delete", s.handleDeleteUpload),
+		user("GET /logs", s.handleExplorer),
+		user("GET /logs/{id}", s.handleLogDetail),
+		user("GET /investigate", s.handleInvestigatePage),
+		user("GET /investigations", s.handleInvestigationList),
+		user("POST /investigations", s.handleStartInvestigation),
+		user("GET /investigations/{id}", s.handleInvestigationDetail),
+		user("GET /investigations/{id}/status", s.handleInvestigationStatus),
+		user("POST /investigations/{id}/follow-ups", s.handleFollowUp),
+		user("POST /investigations/{id}/reports", s.handleGenerateReport),
+		user("GET /reports", s.handleReportList),
+		user("GET /reports/{id}", s.handleReportDetail),
+		user("GET /reports/{id}/report.md", s.handleReportMarkdown),
+		user("GET /reports/{id}/report.json", s.handleReportJSON),
+	}
+}
+
 // Handler returns the fully wired HTTP handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-
-	mux.Handle("GET /static/", staticHandler())
-	mux.HandleFunc("GET /healthz", s.handleHealth)
-
-	mux.HandleFunc("GET /login", s.handleLoginPage)
-	mux.HandleFunc("POST /login", s.handleLogin)
-	mux.HandleFunc("GET /register", s.handleRegisterPage)
-	mux.HandleFunc("POST /register", s.handleRegister)
-	mux.HandleFunc("POST /logout", s.handleLogout)
-
-	mux.Handle("GET /{$}", s.requireUser(http.HandlerFunc(s.handleDashboard)))
-	mux.Handle("GET /uploads", s.requireUser(http.HandlerFunc(s.handleUploadList)))
-	mux.Handle("GET /uploads/new", s.requireUser(http.HandlerFunc(s.handleUploadForm)))
-	mux.Handle("POST /uploads", s.requireUser(http.HandlerFunc(s.handleUpload)))
-	mux.Handle("GET /uploads/{id}", s.requireUser(http.HandlerFunc(s.handleUploadDetail)))
-	mux.Handle("POST /uploads/{id}/delete", s.requireUser(http.HandlerFunc(s.handleDeleteUpload)))
-	mux.Handle("GET /logs", s.requireUser(http.HandlerFunc(s.handleExplorer)))
-	mux.Handle("GET /logs/{id}", s.requireUser(http.HandlerFunc(s.handleLogDetail)))
-	mux.Handle("GET /investigate", s.requireUser(http.HandlerFunc(s.handleInvestigatePage)))
-	mux.Handle("GET /investigations", s.requireUser(http.HandlerFunc(s.handleInvestigationList)))
-	mux.Handle("POST /investigations", s.requireUser(http.HandlerFunc(s.handleStartInvestigation)))
-	mux.Handle("GET /investigations/{id}", s.requireUser(http.HandlerFunc(s.handleInvestigationDetail)))
-	mux.Handle("GET /investigations/{id}/status", s.requireUser(http.HandlerFunc(s.handleInvestigationStatus)))
-	mux.Handle("POST /investigations/{id}/follow-ups", s.requireUser(http.HandlerFunc(s.handleFollowUp)))
-	mux.Handle("POST /investigations/{id}/reports", s.requireUser(http.HandlerFunc(s.handleGenerateReport)))
-	mux.Handle("GET /reports", s.requireUser(http.HandlerFunc(s.handleReportList)))
-	mux.Handle("GET /reports/{id}", s.requireUser(http.HandlerFunc(s.handleReportDetail)))
-	mux.Handle("GET /reports/{id}/report.md", s.requireUser(http.HandlerFunc(s.handleReportMarkdown)))
-	mux.Handle("GET /reports/{id}/report.json", s.requireUser(http.HandlerFunc(s.handleReportJSON)))
+	for _, rt := range s.routes() {
+		mux.Handle(rt.pattern, rt.handler)
+	}
 
 	// Anything unmatched gets the HTML 404 page.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { s.renderError(w, r, http.StatusNotFound) })
@@ -110,7 +136,7 @@ func (s *Server) Handler() http.Handler {
 	var h http.Handler = mux
 	h = s.csrfProtect(h)
 	h = s.loadUser(h)
-	h = securityHeaders(h)
+	h = s.securityHeaders(h)
 	h = s.logRequests(h)
 	h = s.recoverPanics(h)
 	return h

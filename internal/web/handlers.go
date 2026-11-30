@@ -131,6 +131,12 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user auth.
 		return false
 	}
 	s.setSessionCookie(w, token, expires)
+	// A new CSRF token for the new session, so a token planted before login
+	// (for example by a sibling subdomain) is useless afterwards.
+	http.SetCookie(w, &http.Cookie{
+		Name: csrfCookie, Value: newToken(), Path: "/",
+		HttpOnly: true, Secure: s.cookieSecure, SameSite: http.SameSiteLaxMode,
+	})
 	return true
 }
 

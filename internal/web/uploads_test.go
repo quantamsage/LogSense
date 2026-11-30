@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -264,8 +265,8 @@ func TestParseErrorPagination(t *testing.T) {
 }
 
 func TestOtherPostsStillRequireCSRFForMultipart(t *testing.T) {
-	// The deferred multipart check is only for POST /uploads; a multipart
-	// logout without a header token must still be rejected.
+	// The deferred multipart check is only for POST /uploads; every other
+	// route refuses multipart bodies outright, with or without a token.
 	e := newEnv(t)
 	c := e.client(t)
 	e.register(t, c, "alice@example.com")
@@ -280,7 +281,42 @@ func TestOtherPostsStillRequireCSRFForMultipart(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
 		t.Fatalf("multipart logout without token: %d", resp.StatusCode)
+	}
+	token := csrfToken(t, c, e.srv.URL+"/uploads/new")
+	req, _ = http.NewRequest(http.MethodPost, e.srv.URL+"/investigations", strings.NewReader(body.String()))
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set(csrfHeader, token)
+	resp, err = c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("multipart investigation with header token: %d", resp.StatusCode)
+	}
+}
+
+func TestFormBodiesAreCapped(t *testing.T) {
+	e := newEnv(t)
+	c, token := e.loggedIn(t, "alice@example.com")
+	// A JSON body with a header token skips form parsing in the middleware
+	// but is still capped for the handler.
+	big := strings.Repeat("x", maxFormBytes+10)
+	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/investigations", strings.NewReader("question="+big))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(csrfHeader, token)
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusSeeOther || resp.StatusCode == http.StatusOK {
+		t.Fatalf("oversized form accepted: %d", resp.StatusCode)
+	}
+	resp, _ = post(t, c, e.srv.URL+"/investigations", url.Values{"csrf_token": {token}, "question": {big}})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("oversized urlencoded form: %d", resp.StatusCode)
 	}
 }
