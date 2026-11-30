@@ -199,10 +199,12 @@ func demoReport(req Request) string {
 	var order []string
 	var evidence []ev
 	var rootIDs []int64
+	errTotal := 0
 	for _, e := range rec.Evidence {
 		if e.Level != "ERROR" && e.Level != "FATAL" {
 			continue
 		}
+		errTotal++
 		if e.Service != "" {
 			errCount[e.Service]++
 		}
@@ -242,7 +244,7 @@ func demoReport(req Request) string {
 			"description": "The time range covered by the evidence the investigation retrieved."}
 	}
 	report := map[string]any{
-		"title":             fmt.Sprintf("Demo report: %d error entries across %d services (investigation #%d)", len(evidence), len(services), rec.InvestigationID),
+		"title":             fmt.Sprintf("Demo report: %d error entries across %d services (investigation #%d)", errTotal, len(services), rec.InvestigationID),
 		"executive_summary": "Demo provider: this report was assembled by a fixed template from the investigation's verified evidence, not written by an AI model. It lists the error entries the investigation retrieved and the services they came from; it does not determine a root cause.",
 		"affected_services": nonNil(services),
 		"time_period":       period,
