@@ -4,13 +4,16 @@ An AI-powered log analysis and troubleshooting platform. Upload application logs
 explore and filter them, spot error patterns, and ask an AI assistant to
 investigate problems through controlled backend tools.
 
-**Current status: Phase 4 — AI tool-calling architecture.** Users can register,
-log in, upload JSON and plain-text log files, search and filter their stored
-entries, follow error trends on a dashboard, and ask an AI assistant questions
-about their logs. The assistant investigates through six controlled, read-only
-backend tools that only ever see the signed-in user's data; every tool call is
-recorded and shown, and log IDs cited in the answer are checked by the server.
-The richer investigation workspace and incident reports come in later phases.
+**Current status: Phase 5 — AI investigation and root cause analysis.** Users
+can register, log in, upload JSON and plain-text log files, search and filter
+their stored entries, follow error trends on a dashboard, and investigate
+problems with an AI assistant in a troubleshooting workspace. The assistant
+works through eight controlled, read-only backend tools that only ever see the
+signed-in user's data, shows each step as it runs, lists the evidence it
+retrieved, labels every conclusion with an evidence level, and answers
+follow-up questions in the same investigation. The server verifies cited log
+IDs and flags claims it cannot match to the retrieved logs. Incident reports
+come in the next phase.
 
 ## Requirements
 
@@ -78,7 +81,7 @@ precedence. Invalid values stop startup with a clear error.
 | `LOGSENSE_MAX_UPLOAD_MB` | `50` | Largest log file accepted (1–1024) |
 | `LOGSENSE_ANTHROPIC_API_KEY` | *(empty)* | Anthropic API key. Empty disables AI investigations; everything else works |
 | `LOGSENSE_AI_MODEL` | `claude-opus-5-5` | Claude model ID |
-| `LOGSENSE_AI_MAX_TOOL_CALLS` | `8` | Most tool executions per investigation (1–25) |
+| `LOGSENSE_AI_MAX_TOOL_CALLS` | `8` | Most tool executions per question (each follow-up gets its own budget; 1–25) |
 | `LOGSENSE_AI_MAX_TOKENS` | `16000` | Output token limit per model response (1024–64000) |
 | `LOGSENSE_AI_EFFORT` | `high` | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` |
 | `LOGSENSE_AI_TIMEOUT` | `5m` | Time limit for a whole investigation (10s–30m) |
@@ -90,7 +93,10 @@ precedence. Invalid values stop startup with a clear error.
 go test ./...
 ```
 
-Tests use temporary SQLite databases and `httptest` servers; nothing external is needed.
+Tests use temporary SQLite databases and `httptest` servers; nothing external is
+needed. The ingestion tests take about 40 seconds. AI tests never call a live
+model: they use scripted providers and a local stub of the Messages API (see
+[Scenario coverage](#scenario-coverage)).
 
 ## Project structure
 
@@ -108,13 +114,14 @@ internal/logstore/     SQL for uploads, entries and parse errors; the shared log
                        (every query user-scoped and parameterized)
 internal/ai/           provider-neutral LLM interface, Anthropic Messages API
                        client, dev-only demo provider (no HTTP handlers, no SQL)
-internal/tools/        the six investigation tools: schemas, strict argument
+internal/tools/        the eight investigation tools: schemas, strict argument
                        validation, user-scoped execution through logstore, size limits
-internal/investigation/ bounded tool loop, prompts, citation checks, background
-                       runner and the investigation store
+internal/investigation/ bounded tool loop per turn, prompts, follow-up context,
+                       citation and claim checks, step labels, evidence extraction,
+                       background runner and the investigation/turn store
 internal/web/          routes, middleware, CSRF, templates, handlers
   templates/           html/template pages (embedded into the binary)
-  static/              CSS, charts.js and vendored Chart.js 4.4.1 (embedded)
+  static/              CSS, charts.js, investigation.js (progress poller) and vendored Chart.js 4.4.1 (embedded)
 ```
 
 HTTP handlers only translate between HTTP and the services. Business logic lives
@@ -279,15 +286,124 @@ asks for reduced motion.
 ## AI investigations
 
 **AI investigation** (`/investigate`) takes a natural-language question such as
-*"Why is my application returning so many HTTP 500 errors?"*. The model
-investigates with backend tools, then writes an analysis with these sections:
-Summary, Observations, Evidence (with log IDs), Likely root cause, Confidence
-(High/Medium/Low) and Recommended actions. It is told to separate observed
-facts from interpretation and to say explicitly when the evidence is
-insufficient. **Investigation history** (`/investigations`) lists past
-investigations; each detail page shows the question, status, analysis, the
-cited entries (linked to the log explorer) and every tool call in order with
-its arguments, a summary and the result.
+*"Why is my application returning so many HTTP 500 errors?"*, typed or picked
+from starter chips. The model investigates with backend tools, then writes an
+analysis with these sections: Summary, Observations, Evidence (with log IDs),
+Likely root cause, Confidence (High/Medium/Low) and Recommended actions.
+**Investigation history** (`/investigations`) lists past investigations with a
+question search and a status filter; any of them can be reopened and continued.
+
+### Investigation workspace
+
+Each investigation page (`/investigations/{id}`) is a thread of questions
+(turns). For every turn it shows:
+
+- **Investigation steps**: one plain-language line per tool call, e.g.
+  *"Searched ERROR logs for 'timeout' in payment-service: 30 matches"* or
+  *"Compared errors in 09:00 to 09:30 with 09:30 to 10:00: 2 → 25 errors
+  (+1150%)"*. While a turn runs, a small external script
+  (`static/js/investigation.js`) polls the owner-only JSON endpoint
+  `GET /investigations/{id}/status` every two seconds, redraws the list with
+  `textContent` only, and reloads the page when the turn finishes. Without
+  JavaScript a `<noscript>` meta refresh reloads the page every 3 seconds. The
+  CSP stays `script-src 'self'`.
+- **Analysis** in its sections, with evidence-level badges and citation links.
+- **Unverified claims** the server could not match to the retrieved logs.
+- **Evidence retrieved**: the log entries each tool call returned, grouped
+  under that call's step label, with level, time, service, a link to the entry
+  page, and the entries the analysis cited highlighted. Groups with cited
+  entries are open; the rest are collapsed.
+- **Cited log entries** with their verification label.
+- **Tool trace**, collapsed by default (`<details>`): arguments exactly as the
+  model sent them and the stored result of every call.
+
+The status endpoint returns `{id, status, running, tool_call_count, turns:
+[{number, question, status, tool_call_count, steps: [{seq, tool, label,
+state}]}]}`; another user's investigation gets the same JSON 404 as a missing
+one.
+
+### Follow-up questions
+
+Below the thread, **Ask a follow-up** (or a suggested follow-up chip) starts a
+new turn in the same investigation. A follow-up:
+
+- runs as its own bounded tool loop with its own `LOGSENSE_AI_MAX_TOOL_CALLS`
+  budget; tool-call sequence numbers continue across turns and every call is
+  stored with its turn;
+- gets a **bounded summary** of earlier turns, not their transcripts: the last
+  three turns' analyses (each clipped to 6,000 characters), only the Summary
+  section of older turns (800 characters), and at most 200 verified evidence
+  IDs. Earlier tool results are never replayed; the model re-runs tools when
+  it needs the data again. The summary is JSON inside an
+  `<earlier_turns trust="untrusted">` element, because earlier analyses quote
+  log text, so a hostile log line repeated in an answer still cannot break out
+  or change the task, tools or user scope (tested);
+- may cite evidence verified in earlier turns, which stays *verified*;
+- is owner-only, needs the CSRF token, is refused while the investigation is
+  still answering, and an investigation holds at most 10 questions.
+
+Turns are stored in `investigation_turns` (migration 0005, which also gives
+`investigation_tool_calls` a `turn_id` and turns every existing investigation
+into a one-turn thread). The `investigations` row keeps the first question and
+mirrors the latest turn's status and analysis.
+
+### Evidence model and verification labels
+
+The system prompt asks the model to investigate before concluding (find the
+failures, check frequency and spikes, compare periods, look at the events
+before the first error, follow request IDs across services) and to label every
+observation and explanation with one of four evidence levels:
+
+| Label | Meaning |
+| --- | --- |
+| **Confirmed** | shown directly by the cited entries |
+| **Strongly supported** | several retrieved entries point to it and nothing contradicts it |
+| **Possible** | consistent with the evidence but not established by it |
+| **Insufficiently supported** | a hypothesis the logs cannot currently confirm |
+
+When the cause cannot be determined the answer must say "Insufficient
+evidence", explain what is missing and use Low confidence. The server does not
+trust any of this; after every answer it checks:
+
+- **Citations.** Every cited ID is labelled **verified** (returned by a tool in
+  this investigation), **not retrieved** (the user's entry, but no tool
+  returned it, so the model never saw it) or **unknown** (no such entry for
+  this user; possibly invented). Only the user's own entries are linked.
+- **Unverified claims.** Deterministic, deliberately conservative checks flag:
+  a service-like name (`payment-service`, `auth_svc`, `*-gateway`, …) that is
+  neither one of the user's services nor mentioned in anything the model
+  retrieved; a count of 10 or more errors/events/requests/… that appears in no
+  tool result (HTTP and status codes are skipped, and smaller tallies are not
+  checked); a date and time that matches nothing retrieved to the minute; a
+  **Confirmed** statement with no verified citation on the same line; and High
+  confidence with fewer than two verified citations (or Medium confidence in a
+  stated root cause with none). Flags appear as **unverified claim** with the
+  reason. No flag does not prove a statement true: numbers derived by the model
+  and the meaning of a cited entry cannot be checked mechanically.
+- **Structure.** Missing sections and missing evidence levels produce warnings.
+
+### Scenario coverage
+
+`internal/investigation/scenarios_test.go` builds deterministic logs for six
+situations and runs the real engine, tools and SQLite store with a scripted
+model that makes the calls an investigator would and writes its answer from
+the tool results:
+
+| Scenario | What the tools must surface |
+| --- | --- |
+| Repeated database errors | one recurring pattern (`get_top_error_patterns`): 12 errors, 100 % of the total, one service; first and latest occurrence |
+| Sudden increase in HTTP 500s | `compare_error_periods` reports 2 → 25 errors (+1150 %); `get_error_frequency` puts the peak at 09:40 |
+| Authentication failures | 15 identical failures, and `get_related_events` finds the signing-key rotation WARN 10 s before the first one |
+| Errors preceded by warnings | all three warnings lie within 5 minutes before the first error |
+| Related failures in two services | every payment error shares its request ID with a database error, and `get_request_trace` shows the database error first |
+| Insufficient data | a confident answer (High, invented service, uncited Confirmed) is flagged; an honest "Insufficient evidence" answer passes with no flags |
+
+Each grounded scenario also asserts that the trace is stored per turn, every
+citation verifies, no claim is flagged, evidence levels are present and another
+user's planted data never appears. These tests show that the tools and checks
+support grounded analysis; **they use a scripted model, so they say nothing
+about how well a live model reasons**. Live quality depends on the model and
+effort level configured.
 
 ### Setup
 
@@ -305,11 +421,12 @@ investigations without an API key using a fixed script: it calls
 tool layer, then fills a template with the results. Its answer states that it
 was not written by an AI model. It exists to exercise the pipeline (tools,
 authorization, tracing, citation checks, pages) end to end; never use it for
-real analysis. It is off by default.
+real analysis. It is off by default. Follow-ups with the demo provider repeat
+the same script.
 
 ### Tools
 
-All six tools are read-only and run through `logstore`'s parameterized,
+All eight tools are read-only and run through `logstore`'s parameterized,
 user-scoped queries. Times are ISO 8601 (UTC when no zone is given; start
 times are inclusive, end times exclusive). List results are newest first.
 
@@ -321,6 +438,8 @@ times are inclusive, end times exclusive). List results are newest first.
 | `get_service_logs` | `service` (required), `start_time`, `end_time`, `level`, `limit` | the service's entries + total | `limit` 1–50 (default 20) |
 | `compare_error_periods` | `first_period_start`, `first_period_end`, `second_period_start`, `second_period_end` (all required), `service` | errors, fatal, warnings and totals per period; absolute and percentage change | see zero baseline below |
 | `get_related_events` | `log_id` (required), `before_minutes`, `after_minutes`, `limit` | events across all services around the entry, oldest first | minutes 0–240 (default 5); `limit` 1–50, split before/after |
+| `get_top_error_patterns` | `service`, `start_time`, `end_time`, `limit` | ERROR+FATAL grouped by normalized message pattern: count, share of all errors, services, first/last seen, latest example entry | `limit` 1–20 (default 10) |
+| `get_request_trace` | `request_id` (required), `limit` | entries containing the request ID across all services, oldest first, with a per-service breakdown (entries, levels, first/last time) | `request_id` 3–100 chars of letters, digits and `. _ : -`; `limit` 1–50 (default 30) |
 
 - **Zero baseline:** percentage change is `(second − first) / first × 100`,
   rounded to one decimal. 0 → 0 is 0 % ("no change"); 0 → n has
@@ -351,7 +470,7 @@ times are inclusive, end times exclusive). List results are newest first.
   intervals are enums; limits, minutes and IDs are range-checked; times are
   parsed and ordered. Failures go back to the model as `is_error` tool results
   with a message it can act on.
-- **No arbitrary SQL.** The model can only choose among six fixed operations;
+- **No arbitrary SQL.** The model can only choose among eight fixed operations;
   every value reaches SQLite as a bound parameter, search text is matched
   literally (FTS5 phrase quoting and escaped `LIKE` wildcards), and tests send
   SQL-injection strings in every string argument of every tool.
@@ -381,12 +500,12 @@ times are inclusive, end times exclusive). List results are newest first.
 
 ### Loop bounds and tracing
 
-1. The question, the overview and the six tool definitions go to the model
-   (`tool_choice: auto`).
+1. The question (plus the earlier-turn summary for a follow-up), the overview
+   and the eight tool definitions go to the model (`tool_choice: auto`).
 2. Each tool request is validated and executed for the investigation's user;
    all results of a turn go back in one message (`is_error` for failures).
    Unknown tools and invalid JSON count as calls and get error results.
-3. When `LOGSENSE_AI_MAX_TOOL_CALLS` executions have run, extra calls in that
+3. When `LOGSENSE_AI_MAX_TOOL_CALLS` executions have run in this turn, extra calls in that
    turn are refused (recorded, not executed) and the model gets one last turn
    with tools disabled (`tool_choice: none`) and a notice to answer with the
    evidence gathered. If it still asks for tools, the investigation ends
@@ -402,10 +521,10 @@ excerpt), result JSON (capped at 64 KiB), result size, summary, error,
 duration and whether it counted toward the limit. The investigation row keeps
 the status, final text, model, error, tool call count and the citation checks.
 
-**Processing model.** Investigations run in a background goroutine: the POST
-stores a *running* investigation and redirects to its page, which reloads
-every 3 seconds with `<meta http-equiv="refresh">` (no script, so the strict
-CSP is unchanged) until it finishes. This keeps multi-minute model calls away
+**Processing model.** Each turn runs in a background goroutine: the POST
+stores a *running* turn and redirects to the page, which follows progress
+through the status endpoint (or a `<noscript>` meta refresh) until it
+finishes. This keeps multi-minute model calls away
 from the 60 s HTTP write timeout. Each user can run one investigation at a
 time and at most four run at once. On shutdown, running investigations are
 cancelled and recorded as failed; any still marked running at the next start
@@ -510,14 +629,23 @@ features need manual wiring. Details:
 
 AI investigations:
 
-- Each investigation answers one question; follow-up questions in the same
-  conversation and live per-step progress are left for the Phase 5
-  investigation workspace (the page shows tool calls as of its last refresh).
+- The scenario tests use a scripted model. They prove the tools surface the
+  needed evidence and the checks catch ungrounded answers, not that a live
+  model will reason well; live quality depends on the model and effort.
+- Claim checks are conservative pattern matches: they catch invented service
+  names, counts, timestamps and unsupported confidence, but not a wrong
+  interpretation of a real entry, numbers the model derived itself, or service
+  names without a service-like suffix.
+- A follow-up sees summaries of earlier answers and their evidence IDs, not
+  earlier tool results; questions that depend on details of those results
+  need new tool calls.
+- Progress updates arrive per tool call (every two seconds), not as streamed
+  model text.
 - The model sees at most 50 entries per call and 24 KiB per result, so very
   broad questions rely on aggregates (`get_error_frequency`,
   `compare_error_periods`, the overview) rather than full listings.
-- There is no dedicated "top services" or pattern-grouping tool; the
-  overview's services-by-errors list covers the common case.
+- Request tracing matches the request ID as text in messages and raw lines;
+  there is no dedicated request-ID column.
 - Citation checks prove that an ID was retrieved, not that the sentence citing
   it describes the entry correctly.
 - Only Anthropic is implemented behind the provider interface. Older models
