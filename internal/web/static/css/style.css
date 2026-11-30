@@ -185,7 +185,8 @@ label { font-size: .88rem; }
 .log-table td { padding-top: 6px; padding-bottom: 6px; }
 .row-link { color: var(--text); }
 .row-link:hover { color: var(--primary); }
-.log-table tr.current td { background: var(--surface-2); border-left: 2px solid var(--primary); }
+.log-table tr.current td { background: var(--surface-2); }
+.log-table tr.current td:first-child { box-shadow: inset 2px 0 0 var(--primary); }
 pre.raw {
   margin: 0; padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
   font-family: var(--mono); font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto;
