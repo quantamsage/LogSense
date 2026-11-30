@@ -267,9 +267,15 @@ func scanUpload(sc interface{ Scan(...any) error }) (Upload, error) {
 
 // ListUploads returns a user's uploads, newest first.
 func (s *Store) ListUploads(ctx context.Context, userID int64, limit int) ([]Upload, error) {
+	return s.ListUploadsPage(ctx, userID, limit, 0)
+}
+
+// ListUploadsPage returns up to limit uploads, newest first, after skipping
+// offset.
+func (s *Store) ListUploadsPage(ctx context.Context, userID int64, limit, offset int) ([]Upload, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+uploadColumns+` FROM log_uploads WHERE user_id = ? ORDER BY uploaded_at DESC, id DESC LIMIT ?`,
-		userID, limit)
+		`SELECT `+uploadColumns+` FROM log_uploads WHERE user_id = ? ORDER BY uploaded_at DESC, id DESC LIMIT ? OFFSET ?`,
+		userID, limit, max(offset, 0))
 	if err != nil {
 		return nil, err
 	}

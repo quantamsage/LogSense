@@ -16,7 +16,7 @@ import (
 
 const (
 	recentInvestigations  = 5
-	historyInvestigations = 200
+	investigationsPerPage = 25
 	// refreshSeconds is how often a running investigation's page reloads when
 	// JavaScript is off (meta refresh inside <noscript>); with JavaScript the
 	// external poller updates the progress list from the status endpoint.
@@ -129,6 +129,7 @@ type historyPageData struct {
 	Status         string
 	Statuses       []investigation.Status
 	Filtered       bool
+	Pager
 }
 
 func (s *Server) handleInvestigationList(w http.ResponseWriter, r *http.Request) {
@@ -140,15 +141,21 @@ func (s *Server) handleInvestigationList(w http.ResponseWriter, r *http.Request)
 	status := investigation.ParseStatus(r.URL.Query().Get("status"))
 	data.Status = string(status)
 	data.Filtered = data.Query != "" || status != ""
+	page := pageParam(r)
+	data.Pager = Pager{Page: page}
 	if s.investigations != nil {
-		var err error
-		data.Investigations, err = s.investigations.List(r.Context(), userFrom(r.Context()).ID,
-			investigation.ListOptions{Query: data.Query, Status: status, Limit: historyInvestigations})
+		list, err := s.investigations.List(r.Context(), userFrom(r.Context()).ID,
+			investigation.ListOptions{Query: data.Query, Status: status, Limit: investigationsPerPage + 1, Offset: (page - 1) * investigationsPerPage})
 		if err != nil {
 			s.logger.Error("list investigations", "err", err)
 			s.renderError(w, r, http.StatusInternalServerError)
 			return
 		}
+		more := len(list) > investigationsPerPage
+		if more {
+			list = list[:investigationsPerPage]
+		}
+		data.Investigations, data.Pager = list, newPager(r, page, more)
 	}
 	s.render(w, r, http.StatusOK, "investigations.html", "Investigation history", data)
 }

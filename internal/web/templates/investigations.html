@@ -36,12 +36,19 @@
         <td class="num">{{.ToolCallCount}}</td>
         <td class="muted small">{{.Model}}</td>
         <td class="muted nowrap">{{formatTime .CreatedAt}}</td>
-        <td class="nowrap"><a class="small" href="/investigations/{{.ID}}#follow-up">Continue</a></td>
+        <td class="nowrap"><a class="small" href="/investigations/{{.ID}}#follow-up">Continue</a>{{if eq (printf "%s" .Status) "completed"}} · <a class="small" href="/investigations/{{.ID}}#reports">Report</a>{{end}}</td>
       </tr>
       {{end}}
     </tbody>
   </table>
 </div>
+{{template "pager" .Data.Pager}}
+{{else if gt .Data.Page 1}}
+<section class="card empty-state">
+  <h2>No more investigations</h2>
+  <p class="muted">This page is past the end of the list.</p>
+  <a class="btn" href="/investigations">First page</a>
+</section>
 {{else if .Data.Filtered}}
 <section class="card empty-state">
   <h2>No matching investigations</h2>

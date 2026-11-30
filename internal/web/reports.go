@@ -21,12 +21,12 @@ func (s *Server) reportsEnabled() bool { return s.reports != nil && s.reports.En
 type reportsPageData struct {
 	Reports []incident.Stored
 	Enabled bool
-	pager
+	Pager
 }
 
-// pager is the state of a paginated list; PrevURL and NextURL are empty at
+// Pager is the state of a paginated list; PrevURL and NextURL are empty at
 // the ends.
-type pager struct {
+type Pager struct {
 	Page    int
 	PrevURL string
 	NextURL string
@@ -34,7 +34,7 @@ type pager struct {
 
 // newPager builds links for page p of a list at base, keeping the other
 // query parameters.
-func newPager(r *http.Request, p int, hasNext bool) pager {
+func newPager(r *http.Request, p int, hasNext bool) Pager {
 	link := func(n int) string {
 		q := r.URL.Query()
 		if n <= 1 {
@@ -47,7 +47,7 @@ func newPager(r *http.Request, p int, hasNext bool) pager {
 		}
 		return r.URL.Path + "?" + q.Encode()
 	}
-	pg := pager{Page: p}
+	pg := Pager{Page: p}
 	if p > 1 {
 		pg.PrevURL = link(p - 1)
 	}
@@ -59,7 +59,7 @@ func newPager(r *http.Request, p int, hasNext bool) pager {
 
 func (s *Server) handleReportList(w http.ResponseWriter, r *http.Request) {
 	page := pageParam(r)
-	data := reportsPageData{Enabled: s.reportsEnabled(), pager: pager{Page: page}}
+	data := reportsPageData{Enabled: s.reportsEnabled(), Pager: Pager{Page: page}}
 	if s.reports != nil {
 		list, more, err := s.reports.Store().List(r.Context(), userFrom(r.Context()).ID, reportsPerPage, (page-1)*reportsPerPage)
 		if err != nil {
@@ -67,7 +67,7 @@ func (s *Server) handleReportList(w http.ResponseWriter, r *http.Request) {
 			s.renderError(w, r, http.StatusInternalServerError)
 			return
 		}
-		data.Reports, data.pager = list, newPager(r, page, more)
+		data.Reports, data.Pager = list, newPager(r, page, more)
 	}
 	s.render(w, r, http.StatusOK, "reports.html", "Incident reports", data)
 }

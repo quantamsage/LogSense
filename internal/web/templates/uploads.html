@@ -2,7 +2,7 @@
 <header class="page-header">
   <div>
     <h1>Upload history</h1>
-    <p class="muted">Every file you have uploaded and how it was processed.</p>
+    <p class="muted">Every file you have uploaded and how it was processed.{{if .Data.Counts.Uploads}} {{number .Data.Counts.Uploads}} upload{{if ne .Data.Counts.Uploads 1}}s{{end}}, {{number .Data.Counts.Records}} stored entries{{if .Data.Counts.FailedRecords}}, {{number .Data.Counts.FailedRecords}} failed records{{end}}.{{end}}</p>
   </div>
   <a class="btn btn-primary" href="/uploads/new">Upload logs</a>
 </header>
@@ -36,6 +36,13 @@
     </tbody>
   </table>
 </div>
+{{template "pager" .Data.Pager}}
+{{else if gt .Data.Page 1}}
+<section class="card empty-state">
+  <h2>No more uploads</h2>
+  <p class="muted">This page is past the end of your upload history.</p>
+  <a class="btn" href="/uploads">First page</a>
+</section>
 {{else}}
 <section class="card empty-state">
   <h2>No uploads yet</h2>

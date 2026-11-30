@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	uploadHistoryLimit = 200
+	uploadsPerPage     = 25
 	previewRows        = 20
 	parseErrorsPerPage = 50
 	// Uploads are processed while the request is open, so they get longer
@@ -144,18 +144,31 @@ func (s *Server) uploadReadError(w http.ResponseWriter, r *http.Request, err err
 
 type uploadListData struct {
 	Uploads []logstore.Upload
+	Counts  logstore.Counts
 	// Deleted is set after a deletion: the number of log entries removed.
 	Deleted string
+	Pager
 }
 
 func (s *Server) handleUploadList(w http.ResponseWriter, r *http.Request) {
-	uploads, err := s.logs.ListUploads(r.Context(), userFrom(r.Context()).ID, uploadHistoryLimit)
+	ctx := r.Context()
+	userID := userFrom(ctx).ID
+	page := pageParam(r)
+	uploads, err := s.logs.ListUploadsPage(ctx, userID, uploadsPerPage+1, (page-1)*uploadsPerPage)
+	var counts logstore.Counts
+	if err == nil {
+		counts, err = s.logs.UserCounts(ctx, userID)
+	}
 	if err != nil {
 		s.logger.Error("list uploads", "err", err)
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
 	}
-	data := uploadListData{Uploads: uploads}
+	more := len(uploads) > uploadsPerPage
+	if more {
+		uploads = uploads[:uploadsPerPage]
+	}
+	data := uploadListData{Uploads: uploads, Counts: counts, Pager: newPager(r, page, more)}
 	if n, err := strconv.ParseInt(r.URL.Query().Get("deleted"), 10, 64); err == nil && n >= 0 {
 		data.Deleted = formatNumber(n)
 	}
