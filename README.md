@@ -1,5 +1,7 @@
 # LogSense
 
+[![CI](https://github.com/quantamsage/LogSense/actions/workflows/ci.yml/badge.svg)](https://github.com/quantamsage/LogSense/actions/workflows/ci.yml)
+
 An AI-powered log analysis and troubleshooting platform. Upload application
 logs, explore and filter them, follow error trends on a dashboard, ask an AI
 assistant to investigate problems through controlled backend tools, and turn
